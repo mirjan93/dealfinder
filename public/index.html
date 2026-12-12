@@ -3,95 +3,131 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Dealfinder</title>
-<meta name="theme-color" content="#111827">
+<title>ndoshta · deal finder</title>
+<meta name="theme-color" content="#ffffff">
 <link rel="manifest" href="manifest.json">
 <link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="ndoshta">
 <link rel="preconnect" href="https://fonts.googleapis.com">
-<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
 <link rel="stylesheet" href="app.css">
 </head>
 <body>
-<div class="shell">
- <aside class="side">
-  <div class="brand">Dealfinder</div>
-  <nav>
-   <button type="button" class="nav on" data-view="search">Search</button>
-   <button type="button" class="nav" data-view="label">Label maker</button>
-  </nav>
-  <details class="extras" id="extras" open>
-  <summary>Sources and recent searches</summary>
-  <div class="side-h">Sources</div>
-  <div id="sources"></div>
-  <div class="side-h">Searches left this month</div>
-  <div class="side-v" id="left">–</div>
-  <div class="side-h">Recent</div>
-  <div id="recent"></div>
-  </details>
- </aside>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="7"></circle><path d="m20 20-3.5-3.5"></path></symbol><symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 3l1.8 4.7 4.7 1.8-4.7 1.8L12 16l-1.8-4.7-4.7-1.8 4.7-1.8z"></path><path d="M19 15l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"></path></symbol><symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3 6h.01M3 12h.01M3 18h.01"></path></symbol><symbol id="i-camera" viewBox="0 0 24 24"><path d="M4 8h3l2-3h6l2 3h3a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V9a1 1 0 0 1 1-1z"></path><circle cx="12" cy="13.5" r="3.5"></circle></symbol><symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"></path><circle cx="7.5" cy="7.5" r="1.5"></circle></symbol><symbol id="i-check" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="m8 12 3 3 5-6"></path></symbol><symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 7v5l3 2"></path></symbol><symbol id="i-gavel" viewBox="0 0 24 24"><path d="m14 4 6 6M9 9l6 6M11.5 6.5l-5 5 6 6 5-5M3 21h9"></path></symbol><symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></symbol><symbol id="i-ext" viewBox="0 0 24 24"><path d="M14 4h6v6M20 4l-9 9M18 14v5a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h5"></path></symbol><symbol id="i-truck" viewBox="0 0 24 24"><path d="M3 6h11v10H3zM14 10h4l3 3v3h-7"></path><circle cx="7" cy="18" r="1.5"></circle><circle cx="17" cy="18" r="1.5"></circle></symbol><symbol id="i-upload" viewBox="0 0 24 24"><path d="M12 16V4M7 9l5-5 5 5M4 20h16"></path></symbol><symbol id="i-eyeoff" viewBox="0 0 24 24"><path d="M3 3l18 18M10.6 6.1A9.5 9.5 0 0 1 12 6c5 0 9 6 9 6a15 15 0 0 1-3 3.4M6.6 6.6C4.3 8.2 3 12 3 12s4 6 9 6a8.6 8.6 0 0 0 4.2-1.1"></path></symbol><symbol id="i-trend" viewBox="0 0 24 24"><path d="M3 7l6 6 4-4 8 8M15 17h6v-6"></path></symbol><symbol id="i-info" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"></circle><path d="M12 11v5M12 8h.01"></path></symbol><symbol id="i-download" viewBox="0 0 24 24"><path d="M12 4v12M7 11l5 5 5-5M4 20h16"></path></symbol><symbol id="i-copy" viewBox="0 0 24 24"><rect x="8" y="8" width="12" height="12" rx="2"></rect><path d="M16 8V5a1 1 0 0 0-1-1H5a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h3"></path></symbol><symbol id="i-image" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"></rect><circle cx="9" cy="10" r="2"></circle><path d="m21 16-5-5-9 9"></path></symbol><symbol id="i-box" viewBox="0 0 24 24"><path d="M3 7l9-4 9 4-9 4zM3 7v10l9 4 9-4V7M12 11v10"></path></symbol><symbol id="i-home" viewBox="0 0 24 24"><path d="M3 11l9-7 9 7v9a1 1 0 0 1-1 1h-5v-6H9v6H4a1 1 0 0 1-1-1z"></path></symbol><symbol id="i-x" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"></path></symbol><symbol id="i-plus" viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"></path></symbol><symbol id="i-sliders" viewBox="0 0 24 24"><path d="M4 6h10M18 6h2M4 12h4M12 12h8M4 18h12M20 18h0"></path><circle cx="16" cy="6" r="2"></circle><circle cx="10" cy="12" r="2"></circle><circle cx="18" cy="18" r="2"></circle></symbol><symbol id="i-refresh" viewBox="0 0 24 24"><path d="M20 11a8 8 0 1 0-2.3 5.7M20 5v6h-6"></path></symbol><symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></symbol></svg>
 
- <main class="main">
-  <!-- SEARCH -->
-  <section id="v-search">
-   <form id="f-search" class="bar">
+<header class="top">
+ <div class="wrap top-in">
+  <div class="logo"><span class="logo-mark"><svg class="i"><use href="#i-tag"/></svg></span>ndoshta<span class="logo-sub">deal finder</span></div>
+  <nav class="tabs" aria-label="Tools">
+   <button type="button" class="tab on" data-view="search"><svg class="i"><use href="#i-search"/></svg>Search</button>
+   <button type="button" class="tab" data-view="photo"><svg class="i"><use href="#i-camera"/></svg>Photo check</button>
+   <button type="button" class="tab" data-view="label"><svg class="i"><use href="#i-tag"/></svg>Label maker</button>
+  </nav>
+  <div class="right">
+   <div class="seg" id="market" aria-label="Market and currency"><button type="button" data-v="us" class="on">US · $</button><button type="button" data-v="eu">EU · €</button></div>
+   <div class="status" id="status"><svg class="i sm"><use href="#i-info"/></svg><span id="left">Checking…</span></div>
+   <form method="post" action="/logout" id="user" class="user" hidden><span class="avatar"><svg class="i sm"><use href="#i-lock"/></svg></span><span id="uname"></span><button class="ghost" title="Sign out">Sign out</button></form>
+  </div>
+ </div>
+</header>
+
+<main class="wrap main">
+ <div class="banner" id="notice" hidden><svg class="i"><use href="#i-info"/></svg><div id="notice-t"></div></div>
+
+ <!-- SEARCH -->
+ <section id="v-search" class="view">
+  <form id="f-search" class="searchrow">
+   <div class="sbox">
+    <svg class="i lg soft"><use href="#i-search"/></svg>
     <label class="sr" for="q">Search any item</label>
     <input id="q" placeholder="Search any computer or part, e.g. rtx 3070 founders" autocomplete="off" required>
     <label class="sr" for="cond">Condition</label>
-    <select id="cond"><option>Used, working</option><option>New</option><option>Open box</option><option>Refurbished</option><option>For parts</option></select>
-    <button class="btn" id="b-search">Search</button>
-    <div class="seg" id="mode"><button type="button" data-v="live" class="on">Live listings</button><button type="button" data-v="ai">AI web search</button></div>
+    <select id="cond" class="cond"><option>Used, working</option><option>New</option><option>Open box</option><option>Refurbished</option><option>For parts</option></select>
+    <button class="btn" id="b-search"><span>Search</span></button>
+   </div>
+   <div class="toggle" id="mode" role="tablist" aria-label="Search mode">
+    <button type="button" data-v="live" class="on" role="tab"><svg class="i"><use href="#i-list"/></svg>Live listings</button>
+    <button type="button" data-v="ai" role="tab"><svg class="i"><use href="#i-spark"/></svg>AI search</button>
+   </div>
+  </form>
+  <div class="subrow">
+   <div class="chips" id="sources" aria-label="Sites to search"></div>
+   <div class="chips" id="recent" aria-label="Recent searches"></div>
+  </div>
+
+  <div class="head" id="head" hidden><h1 id="product"></h1><div class="meta" id="meta"></div></div>
+  <div class="stats" id="stats" hidden></div>
+
+  <div class="card verdict" id="worth">
+   <div class="card-h"><div class="h"><svg class="i acc"><use href="#i-tag"/></svg>Is my price worth it?</div>
+    <div class="seg" id="side"><button type="button" data-v="buy" class="on">Buying</button><button type="button" data-v="sell">Selling</button></div></div>
+   <div class="v-row">
+    <div class="money"><span>$</span><label class="sr" for="price">Your price</label><input id="price" inputmode="decimal" placeholder="0"></div>
+    <div class="v-txt"><div class="v-big" id="verdict">Search first</div><div class="soft" id="vline">Then type the price you found or want.</div></div>
+   </div>
+   <div class="levels" id="levels"></div>
+  </div>
+
+  <div id="live">
+   <div class="toolbar" id="filters" hidden>
+    <div class="seg" id="filter"></div>
+    <button type="button" class="ghost" id="hide" aria-pressed="false"><svg class="i sm"><use href="#i-eyeoff"/></svg><span>Hide mismatches</span></button>
+    <label class="sr" for="sort">Sort</label>
+    <select id="sort" class="ghost"><option value="price">Lowest price first</option><option value="sold">Sold first</option><option value="site">By site</option></select>
+    <span class="soft small" id="count"></span>
+   </div>
+   <div class="list" id="rows"><div class="empty"><span class="empty-i"><svg class="i lg"><use href="#i-list"/></svg></span><div><b>Search for an item</b><div class="soft">Every site you picked shows up here as one list, with photos, descriptions, prices and whether it sold.</div></div></div></div>
+  </div>
+
+  <div id="ai" hidden><div class="card" id="aibox"><div class="empty flat"><span class="empty-i"><svg class="i lg"><use href="#i-spark"/></svg></span><div><b>Ask ChatGPT</b><div class="soft">It searches the web (sold listings, forums, stores) and answers with a price range and its sources.</div></div></div></div></div>
+ </section>
+
+ <!-- PHOTO -->
+ <section id="v-photo" class="view" hidden>
+  <div class="title"><h1>Photo check</h1><div class="soft">Take or upload a photo of one or more items. AI names each item, rates its condition from the photo and estimates what it's worth.</div></div>
+  <div id="p-start" class="drop" tabindex="0">
+   <span class="drop-i"><svg class="i xl acc"><use href="#i-camera"/></svg></span>
+   <b>Drop photos here, or</b>
+   <div class="btns">
+    <label class="btn"><svg class="i"><use href="#i-camera"/></svg>Take photo<input type="file" id="p-cam" accept="image/*" capture="environment" hidden></label>
+    <label class="btn alt"><svg class="i"><use href="#i-upload"/></svg>Upload photos<input type="file" id="p-up" accept="image/*" multiple hidden></label>
+   </div>
+   <div class="soft small">Up to 6 photos · stickers and model labels are read too</div>
+  </div>
+  <div id="p-work" class="pgrid" hidden>
+   <div class="pside">
+    <div class="pthumbs" id="p-thumbs"></div>
+    <label class="sr" for="p-notes">Note for the AI</label>
+    <input id="p-notes" class="field" placeholder="Optional note, e.g. all tested, no charger">
+    <div class="btns"><button type="button" class="btn" id="p-go"><svg class="i"><use href="#i-spark"/></svg><span>Check items</span></button><button type="button" class="btn alt" id="p-reset"><svg class="i"><use href="#i-refresh"/></svg>New photo</button></div>
+    <div class="soft small" id="p-sum"></div>
+   </div>
+   <div class="pres" id="p-res"><div class="empty flat"><span class="empty-i"><svg class="i lg"><use href="#i-image"/></svg></span><div><b>Ready</b><div class="soft">Press Check items. It takes about 10 to 30 seconds.</div></div></div></div>
+  </div>
+ </section>
+
+ <!-- LABEL -->
+ <section id="v-label" class="view" hidden>
+  <div class="title"><h1>Label maker</h1><div class="soft">Turn a model, specs, serial number or photo into a ready-to-post listing.</div></div>
+  <div class="lgrid">
+   <form id="f-label" class="card form">
+    <div class="f"><label for="lq">Model, specs or serial</label><textarea id="lq" class="field" placeholder="e.g. Lenovo ThinkPad T14 Gen 2, i5-1145G7, 16GB, 512GB SSD, or the sticker text" required></textarea></div>
+    <div class="two">
+     <div class="f"><label for="lcond">Condition</label><select id="lcond" class="field"><option>Used, works perfectly</option><option>Used, light wear</option><option>Used, heavy wear</option><option>New, sealed</option><option>Open box</option><option>Refurbished</option><option>For parts / not working</option></select></div>
+     <div class="f"><label for="lprice">Price</label><input id="lprice" class="field" inputmode="decimal" placeholder="$ or blank"></div>
+    </div>
+    <div class="f"><label for="lnotes">Anything to mention</label><input id="lnotes" class="field" placeholder="e.g. new battery, small scratch on lid, charger included"></div>
+    <label class="addph"><svg class="i acc"><use href="#i-camera"/></svg><span id="lph-t">Add photos (optional, up to 4)</span><input type="file" id="lph" accept="image/*" multiple hidden></label>
+    <div class="thumbs" id="thumbs"></div>
+    <div><button class="btn" id="b-label"><svg class="i"><use href="#i-spark"/></svg><span>Make label</span></button></div>
    </form>
-   <div id="notice" class="notice" hidden></div>
-
-   <div class="head" id="head" hidden><h1 id="product"></h1><div class="muted" id="meta"></div></div>
-
-   <div class="card" id="worth">
-    <div class="row between"><div class="lbl">Is my price worth it?</div><div class="seg small" id="side"><button type="button" data-v="buy" class="on">Buying</button><button type="button" data-v="sell">Selling</button></div></div>
-    <div class="row" style="margin-top:12px">
-     <label class="sr" for="price">Your price</label>
-     <input id="price" inputmode="decimal" placeholder="$ price" style="width:130px">
-     <div style="flex:1 1 200px"><div class="verdict" id="verdict">Search first</div><div class="muted" id="vline">Then type the price you found or want.</div></div>
-    </div>
-    <div class="levels" id="levels"></div>
-   </div>
-
-   <div id="live">
-    <div class="row" id="filters" hidden>
-     <div class="seg small" id="filter"></div>
-     <button type="button" class="chip" id="hide" aria-pressed="false">Hide mismatches</button>
-     <label class="sr" for="sort">Sort</label>
-     <select id="sort" class="small-sel"><option value="price">Lowest price first</option><option value="sold">Sold first</option><option value="site">By site</option></select>
-     <span class="muted" id="count" style="margin-left:auto"></span>
-    </div>
-    <div class="list" id="rows"><div class="empty">Search for an item to see listings from every site, with photos, descriptions and prices.</div></div>
-   </div>
-
-   <div id="ai" hidden><div class="card" id="aibox"><div class="empty">Search to get an AI answer from across the web, with its sources.</div></div></div>
-  </section>
-
-  <!-- LABEL -->
-  <section id="v-label" hidden>
-   <div class="split">
-    <form id="f-label" class="card stack">
-     <h2>Make a listing label</h2>
-     <label for="lq">Model, specs or serial number</label>
-     <textarea id="lq" placeholder="e.g. Lenovo ThinkPad T14 Gen 2, i5-1145G7, 16GB, 512GB SSD, or the sticker text" required></textarea>
-     <div class="row">
-      <div style="flex:1 1 160px"><label for="lcond">Condition</label><select id="lcond"><option>Used, works perfectly</option><option>Used, light wear</option><option>Used, heavy wear</option><option>New, sealed</option><option>Open box</option><option>Refurbished</option><option>For parts / not working</option></select></div>
-      <div style="flex:1 1 110px"><label for="lprice">Your price</label><input id="lprice" inputmode="decimal" placeholder="$ or blank"></div>
-     </div>
-     <label for="lnotes">Anything to mention</label>
-     <input id="lnotes" placeholder="e.g. new battery, small scratch on lid, charger included">
-     <label for="lph">Your photos (up to 4). It reads model stickers too.</label>
-     <input type="file" id="lph" accept="image/*" multiple>
-     <div class="thumbs" id="thumbs"></div>
-     <div class="row"><button class="btn" id="b-label">Make label</button><span class="muted" id="lstat"></span></div>
-    </form>
-    <div id="lres"><div class="empty">Your label and ready-to-paste listing text show here.</div></div>
-   </div>
-  </section>
- </main>
-</div>
+   <div id="lres"><div class="empty"><span class="empty-i"><svg class="i lg"><use href="#i-tag"/></svg></span><div><b>Your label shows here</b><div class="soft">With a downloadable image and listing text ready to paste.</div></div></div></div>
+  </div>
+ </section>
+</main>
 <script src="app.js"></script>
 </body>
 </html>

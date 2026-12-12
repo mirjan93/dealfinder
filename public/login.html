@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sign in · ndoshta</title>
+<meta name="theme-color" content="#ffffff">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="apple-touch-icon" href="apple-touch-icon.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+<style>
+ body{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}
+ .box{width:100%;max-width:380px;display:flex;flex-direction:column;gap:18px}
+ .box .logo{justify-content:center;font-size:20px}
+ .box .card{display:flex;flex-direction:column;gap:14px;padding:24px}
+ .box h1{margin:0;font-size:20px}
+ .err{display:flex;gap:8px;align-items:center;font-size:13px;color:var(--bad);background:var(--bad-soft);border-radius:10px;padding:10px 12px}
+ .pw{position:relative}.pw .field{padding-right:44px}
+ .pw button{position:absolute;right:4px;top:4px;height:36px;width:36px;border:0;background:transparent;color:var(--soft);cursor:pointer;border-radius:8px}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true">
+ <symbol id="i-tag" viewBox="0 0 24 24"><path d="M3 12V4a1 1 0 0 1 1-1h8l9 9-9 9z"></path><circle cx="7.5" cy="7.5" r="1.5"></circle></symbol>
+ <symbol id="i-alert" viewBox="0 0 24 24"><path d="M12 3 2 20h20z"></path><path d="M12 10v4M12 17h.01"></path></symbol>
+ <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12z"></path><circle cx="12" cy="12" r="3"></circle></symbol>
+ <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="9" rx="2"></rect><path d="M8 11V8a4 4 0 0 1 8 0v3"></path></symbol>
+</svg>
+<main class="box">
+ <div class="logo"><span class="logo-mark"><svg class="i"><use href="#i-tag"/></svg></span>ndoshta<span class="logo-sub">deal finder</span></div>
+ <form class="card" method="post" action="/login">
+  <div><h1>Sign in</h1><div class="soft small">This is a private tool. Use the account you were given.</div></div>
+  <div class="err" id="err" hidden><svg class="i sm"><use href="#i-alert"/></svg><span id="err-t"></span></div>
+  <div class="f"><label for="u">Username</label><input class="field" id="u" name="username" autocomplete="username" autocapitalize="none" spellcheck="false" required autofocus></div>
+  <div class="f"><label for="p">Password</label><div class="pw"><input class="field" id="p" name="password" type="password" autocomplete="current-password" required><button type="button" id="show" aria-label="Show password"><svg class="i"><use href="#i-eye"/></svg></button></div></div>
+  <button class="btn"><svg class="i"><use href="#i-lock"/></svg>Sign in</button>
+ </form>
+ <div class="soft small" style="text-align:center">Need access? Ask the owner for an invitation.</div>
+</main>
+<script>
+ const e = new URLSearchParams(location.search).get('e');
+ if (e) { document.getElementById('err').hidden = false; document.getElementById('err-t').textContent = e === 'wait' ? 'Too many tries. Wait 15 minutes and try again.' : 'That username or password is not right.'; }
+ document.getElementById('show').onclick = () => { const p = document.getElementById('p'); p.type = p.type === 'password' ? 'text' : 'password'; };
+</script>
+</body>
+</html>
