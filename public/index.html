@@ -1,0 +1,97 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Dealfinder</title>
+<meta name="theme-color" content="#111827">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<div class="shell">
+ <aside class="side">
+  <div class="brand">Dealfinder</div>
+  <nav>
+   <button type="button" class="nav on" data-view="search">Search</button>
+   <button type="button" class="nav" data-view="label">Label maker</button>
+  </nav>
+  <details class="extras" id="extras" open>
+  <summary>Sources and recent searches</summary>
+  <div class="side-h">Sources</div>
+  <div id="sources"></div>
+  <div class="side-h">Searches left this month</div>
+  <div class="side-v" id="left">–</div>
+  <div class="side-h">Recent</div>
+  <div id="recent"></div>
+  </details>
+ </aside>
+
+ <main class="main">
+  <!-- SEARCH -->
+  <section id="v-search">
+   <form id="f-search" class="bar">
+    <label class="sr" for="q">Search any item</label>
+    <input id="q" placeholder="Search any computer or part, e.g. rtx 3070 founders" autocomplete="off" required>
+    <label class="sr" for="cond">Condition</label>
+    <select id="cond"><option>Used, working</option><option>New</option><option>Open box</option><option>Refurbished</option><option>For parts</option></select>
+    <button class="btn" id="b-search">Search</button>
+    <div class="seg" id="mode"><button type="button" data-v="live" class="on">Live listings</button><button type="button" data-v="ai">AI web search</button></div>
+   </form>
+   <div id="notice" class="notice" hidden></div>
+
+   <div class="head" id="head" hidden><h1 id="product"></h1><div class="muted" id="meta"></div></div>
+
+   <div class="card" id="worth">
+    <div class="row between"><div class="lbl">Is my price worth it?</div><div class="seg small" id="side"><button type="button" data-v="buy" class="on">Buying</button><button type="button" data-v="sell">Selling</button></div></div>
+    <div class="row" style="margin-top:12px">
+     <label class="sr" for="price">Your price</label>
+     <input id="price" inputmode="decimal" placeholder="$ price" style="width:130px">
+     <div style="flex:1 1 200px"><div class="verdict" id="verdict">Search first</div><div class="muted" id="vline">Then type the price you found or want.</div></div>
+    </div>
+    <div class="levels" id="levels"></div>
+   </div>
+
+   <div id="live">
+    <div class="row" id="filters" hidden>
+     <div class="seg small" id="filter"></div>
+     <button type="button" class="chip" id="hide" aria-pressed="false">Hide mismatches</button>
+     <label class="sr" for="sort">Sort</label>
+     <select id="sort" class="small-sel"><option value="price">Lowest price first</option><option value="sold">Sold first</option><option value="site">By site</option></select>
+     <span class="muted" id="count" style="margin-left:auto"></span>
+    </div>
+    <div class="list" id="rows"><div class="empty">Search for an item to see listings from every site, with photos, descriptions and prices.</div></div>
+   </div>
+
+   <div id="ai" hidden><div class="card" id="aibox"><div class="empty">Search to get an AI answer from across the web, with its sources.</div></div></div>
+  </section>
+
+  <!-- LABEL -->
+  <section id="v-label" hidden>
+   <div class="split">
+    <form id="f-label" class="card stack">
+     <h2>Make a listing label</h2>
+     <label for="lq">Model, specs or serial number</label>
+     <textarea id="lq" placeholder="e.g. Lenovo ThinkPad T14 Gen 2, i5-1145G7, 16GB, 512GB SSD, or the sticker text" required></textarea>
+     <div class="row">
+      <div style="flex:1 1 160px"><label for="lcond">Condition</label><select id="lcond"><option>Used, works perfectly</option><option>Used, light wear</option><option>Used, heavy wear</option><option>New, sealed</option><option>Open box</option><option>Refurbished</option><option>For parts / not working</option></select></div>
+      <div style="flex:1 1 110px"><label for="lprice">Your price</label><input id="lprice" inputmode="decimal" placeholder="$ or blank"></div>
+     </div>
+     <label for="lnotes">Anything to mention</label>
+     <input id="lnotes" placeholder="e.g. new battery, small scratch on lid, charger included">
+     <label for="lph">Your photos (up to 4). It reads model stickers too.</label>
+     <input type="file" id="lph" accept="image/*" multiple>
+     <div class="thumbs" id="thumbs"></div>
+     <div class="row"><button class="btn" id="b-label">Make label</button><span class="muted" id="lstat"></span></div>
+    </form>
+    <div id="lres"><div class="empty">Your label and ready-to-paste listing text show here.</div></div>
+   </div>
+  </section>
+ </main>
+</div>
+<script src="app.js"></script>
+</body>
+</html>
