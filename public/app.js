@@ -227,7 +227,7 @@ function bubble(text, files) {
     : `<span class="fchip${f.problem ? ' bad' : ''}"><span class="fic">${ic(f.kind === 'sheet' ? 'sheet' : 'file', 'sm')}</span><span class="fname">${esc(f.name)}</span>${f.problem ? `<span class="ftag">${esc(f.problem)}</span>` : ''}</span>`).join('');
   return `<div class="you">${chips ? `<div class="uatt">${chips}</div>` : ''}${text ? `<div class="ubub">${esc(text)}</div>` : ''}</div>`;
 }
-const brainRow = inner => `<div class="brain"><span class="av" aria-hidden="true">${ic('dots')}</span><div class="bbody">${inner}</div></div>`;
+const brainRow = (inner, fresh) => `<div class="brain${fresh ? ' fresh' : ''}"><span class="av" aria-hidden="true">${ic('dots')}</span><div class="bbody">${inner}</div></div>`;
 // What the Brain is doing, as a growing list (like ChatGPT). The server sends the real steps while it works;
 // if the account can't stream, the usual phases are shown by time instead.
 const TIMED = [[6, 'Identifying the item'], [14, 'Searching the web for real sales'], [35, 'Comparing sold, store and asking prices'], [55, 'Working out what to offer'], [75, 'Writing the verdict']];
@@ -245,12 +245,14 @@ function working(since, files, steps) {
   return `<div class="steps live">${stepRows(list)}<div class="stime">${s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`}${s > 45 ? ' · big batches take a minute or two' : ''}</div></div>`;
 }
 // After the answer: one folded line, "Worked for 48 s · 6 searches · 31 pages", that opens to the steps
+// Right after the answer arrives, the steps that were on screen fold away smoothly (S.folding) instead of vanishing at once.
 function stepsBar(a, ctx) {
   if (!a?.steps?.length) return '';
   const key = `s${ctx.turn ?? 'a'}`, open = S.open.has(key), q = a.searched;
+  const fold = !open && S.folding?.has(key) ? `<div class="sfold"><div><div class="steps">${stepRows(a.steps)}</div></div></div>` : '';
   const bits = [a.took ? `Worked for ${a.took < 60 ? `${a.took} s` : `${Math.floor(a.took / 60)} min ${a.took % 60} s`}` : 'How it worked', q?.searches ? `${q.searches} search${q.searches === 1 ? '' : 'es'}` : '', q?.pages ? `${q.pages} pages on ${q.siteN} site${q.siteN === 1 ? '' : 's'}` : ''].filter(Boolean);
   return `<div class="sbar${open ? ' open' : ''}"><button type="button" class="sbtn" data-act="toggle" data-o="${key}" aria-expanded="${open}">${ic('list', 'sm')}<span>${esc(bits.join(' · '))}</span>${ic('down', 'sm chev')}</button>
-    ${open ? `<div class="steps">${stepRows(a.steps)}</div>` : ''}</div>`;
+    ${open ? `<div class="steps">${stepRows(a.steps)}</div>` : fold}</div>`;
 }
 
 function itemKey(ctx, di, ii) { return `${ctx.turn ?? 'a'}:${di}:${ii}`; }
@@ -454,10 +456,10 @@ function drawConvo(scroll) {
   html += bubble(c.input.text, c.input.files);
   if (c.status === 'working') html += brainRow(working(c.createdAt, c.input.files, c.steps));
   else if (c.status === 'error') html += brainRow(`<div class="errbox">${ic('warn', 'sm')}<span>${esc(c.error)}</span><button type="button" class="obtn sm" data-act="doRefresh">${ic('refresh', 'sm')}Try again</button></div>`);
-  else html += brainRow(answerHtml(c.answer, { turn: null, focus }));
+  else html += brainRow(answerHtml(c.answer, { turn: null, focus }), S.folding?.has('sa'));
   c.turns.forEach((t, ti) => {
     html += bubble(t.you.text, t.you.files);
-    html += brainRow(t.brain.status === 'working' ? working(t.at, t.you.files, t.brain.steps) : t.brain.status === 'error' ? `<div class="errbox">${ic('warn', 'sm')}<span>${esc(t.brain.error)}</span></div>` : answerHtml(t.brain.answer, { turn: ti, focus: null }));
+    html += brainRow(t.brain.status === 'working' ? working(t.at, t.you.files, t.brain.steps) : t.brain.status === 'error' ? `<div class="errbox">${ic('warn', 'sm')}<span>${esc(t.brain.error)}</span></div>` : answerHtml(t.brain.answer, { turn: ti, focus: null }), S.folding?.has(`s${ti}`));
   });
   const last = c.turns.length ? c.turns[c.turns.length - 1].brain.answer : c.answer;
   if (last?.followups?.length && !busy(c)) html += `<div class="fups">${last.followups.map(f => `<button type="button" class="fup" data-act="fup" data-text="${esc(f)}">↳ ${esc(f)}</button>`).join('')}</div>`;
@@ -481,7 +483,11 @@ function poll() {
       const c = await api(`/api/checks/${S.check.id}`);
       if (S.check?.id !== c.id) return;
       const was = busy(S.check);
+      // which answers just finished: their step lists fold away, then the answer fades in
+      const ended = [...(S.check.status === 'working' && c.status === 'done' ? ['sa'] : []),
+        ...c.turns.map((t, i) => S.check.turns[i]?.brain.status === 'working' && t.brain.status === 'done' ? `s${i}` : null).filter(Boolean)];
       S.check = c;
+      if (ended.length) { S.folding = new Set(ended); clearTimeout(S.foldT); S.foldT = setTimeout(() => { S.folding = null; }, 900); }
       drawConvo(was && !busy(c));
       if (!busy(c)) loadEntries();
     } catch {}
