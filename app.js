@@ -85,7 +85,7 @@ function entries(c) {
   const meta = k => c.entries?.[k] || {};
   const row = (k, d, extra) => ({
     id: c.id, k, at: c.createdAt, status: c.status, name: meta(k).title || extra.name, pinned: !!meta(k).pinned, note: meta(k).note || '', hidden: !!meta(k).hidden,
-    level: d?.level || null, offer: d?.offerUpTo ?? null, approx: !(d?.items || []).every(i => i.deep), thumb: imgOf(d?.files) || extra.thumb || null, ...extra.more
+    level: d?.level || null, offer: d?.offerUpTo ?? null, offerRange: d?.range ? [d.range.offerLo, d.range.offerHi] : null, approx: !(d?.items || []).every(i => i.deep), thumb: imgOf(d?.files) || extra.thumb || null, ...extra.more
   });
   if (deals.length <= 1) {
     const d = deals[0];
@@ -124,13 +124,33 @@ app.get('/api/checks/:id', (req, res) => {
 });
 
 const cleanText = v => String(v || '').replace(/\u0000/g, '').trim().slice(0, 8000);
+// Changes a check on disk from its latest copy, so a rename or pin made meanwhile isn't lost
+function update(who, id, fn) {
+  const f = getCheck(who, id);
+  if (!f) return null;
+  fn(f);
+  saveCheck(who, f);
+  return f;
+}
+// Saves the Brain's steps while it works (at most about once a second), so the screen can list them
+function stepSaver(who, id, set) {
+  let pending = null, timer = null;
+  const flush = () => { timer = null; const s = pending; pending = null; if (s) update(who, id, f => set(f, s)); };
+  const save = steps => { pending = steps; if (!timer) timer = setTimeout(flush, 900); };
+  save.stop = () => { clearTimeout(timer); timer = null; pending = null; };
+  return save;
+}
 async function runQuick(who, c) {
+  const onSteps = stepSaver(who, c.id, (f, s) => { if (f.status === 'working') f.steps = s; });
+  let answer = null, error = '';
   try {
     const parts = await aiParts(who, c.input.files);
-    c.answer = await quickCheck({ text: c.input.text, files: c.input.files, parts });
-    c.status = 'done';
-  } catch (e) { c.status = 'error'; c.error = friendly(e); console.error('quick check failed:', e?.status || '', e?.message); }
-  saveCheck(who, c);
+    answer = await quickCheck({ text: c.input.text, files: c.input.files, parts, onSteps });
+  } catch (e) { error = friendly(e); console.error('quick check failed:', e?.status || '', e?.message); }
+  onSteps.stop();
+  update(who, c.id, f => {
+    if (answer) { f.answer = answer; f.status = 'done'; f.steps = answer.steps || f.steps || []; } else { f.status = 'error'; f.error = error; }
+  });
 }
 function startCheck(req, res, input, refreshedFrom = null) {
   if (left(req, 'checks') <= 0) return fail(res, 429, `You've reached today's limit of ${LIMITS.checks} checks. It resets at midnight UTC.`);
@@ -171,13 +191,19 @@ app.patch('/api/checks/:id/entries/:k', (req, res) => {
 
 // A follow-up inside the same check
 async function runFollow(who, c, t) {
+  const ti = c.turns.indexOf(t);
+  const onSteps = stepSaver(who, c.id, (f, s) => { const x = f.turns[ti]; if (x?.brain.status === 'working') x.brain.steps = s; });
+  let answer = null, error = '';
   try {
     const before = c.input.files.length + c.turns.slice(0, -1).reduce((a, x) => a + (x.you.files?.length || 0), 0);
     const parts = await aiParts(who, t.you.files, before + 1);
-    t.brain.answer = await followUp({ check: c, text: t.you.text, files: t.you.files, parts });
-    t.brain.status = 'done';
-  } catch (e) { t.brain.status = 'error'; t.brain.error = friendly(e); console.error('follow-up failed:', e?.status || '', e?.message); }
-  saveCheck(who, c);
+    answer = await followUp({ check: c, text: t.you.text, files: t.you.files, parts, onSteps });
+  } catch (e) { error = friendly(e); console.error('follow-up failed:', e?.status || '', e?.message); }
+  onSteps.stop();
+  update(who, c.id, f => {
+    const x = f.turns[ti]; if (!x) return;
+    if (answer) { x.brain.answer = answer; x.brain.status = 'done'; x.brain.steps = answer.steps || x.brain.steps || []; } else { x.brain.status = 'error'; x.brain.error = error; }
+  });
 }
 app.post('/api/checks/:id/ask', (req, res) => {
   const c = getCheck(user(req), req.params.id);

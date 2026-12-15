@@ -20,6 +20,11 @@ const LV = {
 const COLORS = ['#7c3aed', '#2563eb', '#db2777', '#0d9488', '#ea580c', '#65a30d', '#d97706', '#475569', '#92400e', '#0891b2', '#c026d3', '#4f46e5'];
 const colorOf = i => COLORS[i % COLORS.length];
 const money = (v, approx) => v == null ? '' : `${approx ? '~' : ''}$${Number(v).toLocaleString('en-US', { maximumFractionDigits: v < 100 && v % 1 ? 2 : 0 })}`;
+// A price range, for items whose specs aren't known yet: "~$350–$700"
+const rng = (lo, hi, approx) => lo == null && hi == null ? '' : lo == null || hi == null || lo === hi ? money(lo ?? hi, approx) : `${money(lo, approx)}–${money(hi)}`;
+const unknown = r => !!r.range && !r.deep;
+const offerOf = d => d.range ? rng(d.range.offerLo, d.range.offerHi, true) : money(d.offerUpTo, d.items.some(x => !x.skip && !x.deep));
+const levelFor = (price, offer) => { const r = price / offer; return r <= 0.85 ? 'excellent' : r <= 1 ? 'good' : r <= 1.15 ? 'careful' : 'skip'; };
 const when = iso => { const d = new Date(iso); return d.toLocaleString('en-US', { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }); };
 const timeOrDay = iso => { const d = new Date(iso), n = new Date(); return d.toDateString() === n.toDateString() ? d.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' }) : d.toLocaleDateString('en-US', { month: 'short', day: 'numeric' }); };
 const levelChip = (lv, small) => lv && LV[lv] ? `<span class="chip ${LV[lv].cls}${small ? ' sm' : ''}">${ic(LV[lv].icon, 'sm')}${LV[lv].label}</span>` : '';
@@ -158,7 +163,7 @@ function row(e, phone) {
   const k = keyOf(e), on = S.route.id === e.id && (S.route.k || 'm') === e.k;
   const thumb = e.thumb ? `<img src="/api/files/${esc(e.thumb)}" alt="" loading="lazy">` : e.letter ? `<b style="color:${colorOf(e.deal)}">${esc(e.letter)}</b>` : ic('img', 'sm');
   const sub = e.status === 'working' ? `<span class="spin"></span>Checking…` : e.status === 'error' ? `<span class="dot lv-skip"></span>Didn’t finish` :
-    `${e.level ? `<span class="dot ${LV[e.level].cls}"></span>` : ''}${e.offer != null ? `<span>${money(e.offer, e.approx)}</span><span>·</span>` : ''}<span>${timeOrDay(e.at)}</span>`;
+    `${e.level ? `<span class="dot ${LV[e.level].cls}"></span>` : ''}${e.offerRange ? `<span>${rng(e.offerRange[0], e.offerRange[1], true)}</span><span>·</span>` : e.offer != null ? `<span>${money(e.offer, e.approx)}</span><span>·</span>` : ''}<span>${timeOrDay(e.at)}</span>`;
   const name = S.rename === k ? `<input class="ren" data-ren="${esc(k)}" value="${esc(e.name)}" aria-label="New name">` : `<span class="rname">${esc(e.name)}</span>`;
   const menu = S.menu === k ? `<div class="rmenu" role="menu">
       <button type="button" role="menuitem" data-act="ren" data-k="${esc(k)}">${ic('edit', 'sm')}Rename</button>
@@ -222,21 +227,64 @@ function bubble(text, files) {
     : `<span class="fchip${f.problem ? ' bad' : ''}"><span class="fic">${ic(f.kind === 'sheet' ? 'sheet' : 'file', 'sm')}</span><span class="fname">${esc(f.name)}</span>${f.problem ? `<span class="ftag">${esc(f.problem)}</span>` : ''}</span>`).join('');
   return `<div class="you">${chips ? `<div class="uatt">${chips}</div>` : ''}${text ? `<div class="ubub">${esc(text)}</div>` : ''}</div>`;
 }
-const brainRow = inner => `<div class="brain"><span class="av" aria-hidden="true">${ic('dots')}</span><div class="bbody">${inner}</div></div>`;
-function working(since, files) {
-  const s = (Date.now() - new Date(since)) / 1000;
-  const n = files?.length || 0;
-  const msg = s < 6 ? `Reading ${n ? `${n} file${n > 1 ? 's' : ''}` : 'your message'}…` : s < 25 ? 'Searching the web for real prices…' : s < 50 ? 'Comparing sold prices and fees…' : 'Still working. Big batches take a minute or two.';
-  return `<div class="work"><span class="spin"></span>${msg}</div>`;
+const brainRow = (inner, fresh) => `<div class="brain${fresh ? ' fresh' : ''}"><span class="av" aria-hidden="true">${ic('dots')}</span><div class="bbody">${inner}</div></div>`;
+// What the Brain is doing, as a growing list (like ChatGPT). The server sends the real steps while it works;
+// if the account can't stream, the usual phases are shown by time instead.
+const TIMED = [[6, 'Identifying the item'], [14, 'Searching the web for real sales'], [35, 'Comparing sold, store and asking prices'], [55, 'Working out what to offer'], [75, 'Writing the verdict']];
+function liveSteps(since, files, steps) {
+  const s = (Date.now() - new Date(since)) / 1000, n = files?.length || 0;
+  let list = steps?.length ? steps.map(x => ({ ...x }))
+    : [{ text: n ? `Reading ${n === 1 ? 'your file' : `${n} files`}` : 'Reading your message', done: s >= 6 }, ...TIMED.filter(([t]) => s >= t).map(([, text]) => ({ text, done: true }))];
+  if (!steps?.length) list[list.length - 1].done = false;
+  if (list.every(x => x.done)) list.push({ text: 'Thinking', done: false });
+  return { list, s: Math.round(s) };
+}
+const stepRows = list => list.map(x => `<div class="step${x.done ? ' done' : ''}">${x.done ? ic('check', 'sm') : '<span class="spin"></span>'}<span>${esc(x.text)}</span></div>`).join('');
+function working(since, files, steps) {
+  const { list, s } = liveSteps(since, files, steps);
+  return `<div class="steps live">${stepRows(list)}<div class="stime">${s < 60 ? `${s} s` : `${Math.floor(s / 60)} min ${s % 60} s`}${s > 45 ? ' · big batches take a minute or two' : ''}</div></div>`;
+}
+// After the answer: one folded line, "Worked for 48 s · 6 searches · 31 pages", that opens to the steps
+// Right after the answer arrives, the steps that were on screen fold away smoothly (S.folding) instead of vanishing at once.
+function stepsBar(a, ctx) {
+  if (!a?.steps?.length) return '';
+  const key = `s${ctx.turn ?? 'a'}`, open = S.open.has(key), q = a.searched;
+  const fold = !open && S.folding?.has(key) ? `<div class="sfold"><div><div class="steps">${stepRows(a.steps)}</div></div></div>` : '';
+  const bits = [a.took ? `Worked for ${a.took < 60 ? `${a.took} s` : `${Math.floor(a.took / 60)} min ${a.took % 60} s`}` : 'How it worked', q?.searches ? `${q.searches} search${q.searches === 1 ? '' : 'es'}` : '', q?.pages ? `${q.pages} pages on ${q.siteN} site${q.siteN === 1 ? '' : 's'}` : ''].filter(Boolean);
+  return `<div class="sbar${open ? ' open' : ''}"><button type="button" class="sbtn" data-act="toggle" data-o="${key}" aria-expanded="${open}">${ic('list', 'sm')}<span>${esc(bits.join(' · '))}</span>${ic('down', 'sm chev')}</button>
+    ${open ? `<div class="steps">${stepRows(a.steps)}</div>` : fold}</div>`;
 }
 
 function itemKey(ctx, di, ii) { return `${ctx.turn ?? 'a'}:${di}:${ii}`; }
-function sourcesList(list) {
-  return (list || []).map(s => `<div class="src">
-    <span class="sname">${esc(s.site)}</span><span class="stitle">${esc(s.title)}</span>
-    ${s.kind === 'sold' ? '<span class="tag sold">Sold</span>' : s.kind === 'asking' ? '<span class="tag">For sale</span>' : s.kind === 'retail' ? '<span class="tag">Store</span>' : ''}
+const KIND = { sold: ['Sold', 'Sold · counts most'], store: ['Store', 'Store resale · a cross-check'], retail: ['Store', 'Store resale · a cross-check'], asking: ['For sale', 'Asking prices · count little'], forum: ['Forum', ''], other: ['Other', 'Other'] };
+function sourceRow(s) {
+  const k = KIND[s.kind] ? s.kind : 'other';
+  return `<div class="src${s.used === false ? ' out' : ''}">
+    <span class="sname">${esc(s.site)}</span><span class="stext"><span class="stitle">${esc(s.title)}</span>${s.why ? `<span class="swhy">${esc(s.why)}</span>` : ''}</span>
+    <span class="tag ${k}">${KIND[k][0]}</span>
     <span class="sdate">${esc(s.date)}</span><span class="sprice">${money(s.price)}</span>
-    ${s.url ? `<a href="${safeUrl(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(s.site)}">${ic('ext', 'sm')}</a>` : '<span></span>'}</div>`).join('');
+    ${s.url ? `<a href="${safeUrl(s.url)}" target="_blank" rel="noopener noreferrer" aria-label="Open ${esc(s.site)}">${ic('ext', 'sm')}</a>` : '<span></span>'}</div>`;
+}
+const uniq = list => { const seen = new Set(); return (list || []).filter(x => { const k = x.url || `${x.site}|${x.title}|${x.price}`; return seen.has(k) ? false : seen.add(k); }); };
+// Old saved checks only have the sources list, without groups
+function sourcesList(list) { return uniq(list).map(sourceRow).join(''); }
+// "Sources used": what the search went through, grouped by how much each kind counts, and what was left out and why
+function sourcesBox(list, searched, foot) {
+  list = uniq(list);
+  const used = list.filter(x => x.used !== false && x.kind !== 'forum'), out = list.filter(x => x.used === false || x.kind === 'forum');
+  const n = k => used.filter(x => (KIND[x.kind] ? x.kind : 'other') === k || (k === 'store' && x.kind === 'retail')).length;
+  const counts = [['sold', 'sold'], ['store', 'store'], ['asking', 'asking']].map(([k, w]) => n(k) ? `${n(k)} ${w}` : '').filter(Boolean);
+  if (out.length) counts.push(`${out.length} left out`);
+  const groups = ['sold', 'store', 'asking', 'other'].map(k => {
+    const rows = used.filter(x => (k === 'store' ? x.kind === 'store' || x.kind === 'retail' : k === 'other' ? !['sold', 'store', 'retail', 'asking'].includes(x.kind) : x.kind === k));
+    return rows.length ? `<div class="sgrp">${KIND[k][1]}</div><div class="srcs">${rows.map(sourceRow).join('')}</div>` : '';
+  }).join('');
+  const sites = searched?.sites?.length ? `<div class="sites">${searched.sites.map(x => `<span class="site">${esc(x.site)}<span>${x.n}</span></span>`).join('')}${searched.siteN > searched.sites.length ? `<span class="site none">+${searched.siteN - searched.sites.length} more</span>` : ''}</div>` : '';
+  return `<div class="srcbox"><div class="hh">${ic('list', 'sm')}Sources used${counts.length ? `<span class="soft">· ${counts.join(' · ')}</span>` : ''}</div>
+    ${searched?.pages ? `<p class="searched">The AI ran <b>${searched.searches} web search${searched.searches === 1 ? '' : 'es'}</b> and went through <b>${searched.pages} pages</b> on <b>${searched.siteN} site${searched.siteN === 1 ? '' : 's'}</b>. It counts real sales most, store prices as a cross-check and asking prices little. Reddit and forums never set a price.</p>${sites}` : ''}
+    ${groups || (list.length ? '' : '<p class="soft small">The AI named no sources for this one. A deep check shows every listing it finds.</p>')}
+    ${out.length ? `<div class="sgrp out">Left out · and why</div><div class="srcs">${out.map(sourceRow).join('')}</div>` : ''}
+    ${foot || ''}</div>`;
 }
 function deepView(it, key) {
   const d = it.deep;
@@ -269,8 +317,8 @@ function itemRows(d, di, ctx) {
           <span class="qty"><b>${it.qty.toLocaleString('en-US')}</b>${it.qty === 1 ? 'UNIT' : 'UNITS'}</span>
           <span class="iname"><b>${esc(it.name)}</b>${it.specs && it.specs !== it.name ? `<span>${esc(it.specs)}</span>` : ''}</span>
           <span class="igrade">${it.grade ? `<span class="grade">${esc(it.grade)}</span>` : ''}</span>
-          <span class="isell">${money(it.sellsFor, !it.deep)}<span>${it.deep ? `${it.deep.soldN} sold` : it.skip ? 'skip' : 'AI check'}</span></span>
-          <span class="ioffer">${it.skip ? '<span class="soft">Skip</span>' : money(it.offerUpTo, !it.deep)}</span>${ic('down', 'chev')}</button>
+          <span class="isell">${unknown(it) ? rng(it.range.sellsLo, it.range.sellsHi, true) : money(it.sellsFor, !it.deep)}<span>${it.deep ? `${it.deep.soldN} sold` : it.skip ? 'skip' : unknown(it) ? 'by specs' : 'AI check'}</span></span>
+          <span class="ioffer">${it.skip ? '<span class="soft">Skip</span>' : unknown(it) ? `${rng(it.range.offerLo, it.range.offerHi, true)}<span>specs?</span>` : money(it.offerUpTo, !it.deep)}</span>${ic('down', 'chev')}</button>
         ${open ? `<div class="idet">${itemDetail(it, d, di, ii, ctx)}</div>` : ''}</div>`;
     }).join('')}</div>`;
 }
@@ -278,11 +326,21 @@ function itemDetail(it, d, di, ii, ctx) {
   const key = itemKey(ctx, di, ii);
   if (it.deep) return deepView(it, key);
   const busy = S.deep?.key === key;
-  return `<div class="how"><div class="hh">${ic('gauge', 'sm')}How it was priced <span class="soft">· AI check, ${esc(it.confidence)} confidence</span></div><p>${esc(it.how || 'From what the AI found on the web.')}${it.fastSale ? ` Fast sale (under 2 weeks): ${money(it.fastSale, true)}.` : ''}</p></div>
-    ${it.sources.length ? `<div class="hh">${ic('globe', 'sm')}What the AI found</div><div class="srcs">${sourcesList(it.sources)}</div>` : ''}
-    <button type="button" class="obtn" data-act="deepItem" data-ctx="${esc(ctx.turn ?? '')}" data-d="${di}" data-i="${ii}"${S.deep ? ' disabled' : ''}>${busy ? '<span class="spin"></span>Searching ' + S.status?.searchesPerItem + ' sites…' : `${ic('lens', 'sm')}<b>Deep check this item</b><span>· about ${S.status?.searchesPerItem || 9} searches</span>`}</button>`;
+  const btn = `<button type="button" class="obtn deep" data-act="deepItem" data-ctx="${esc(ctx.turn ?? '')}" data-d="${di}" data-i="${ii}"${S.deep ? ' disabled' : ''}>${busy ? '<span class="spin"></span>Searching ' + S.status?.searchesPerItem + ' sites…' : `${ic('lens', 'sm')}<b>Deep check this item</b><span>· every site · about ${S.status?.searchesPerItem || 9} searches</span>`}</button>`;
+  return `${unknown(it) ? cfgTable(it, d, `The ${it.name} ${it.qty > 1 ? 'are' : 'is'} `) : `<div class="how"><div class="hh">${ic('gauge', 'sm')}How it was priced <span class="soft">· AI check, ${esc(it.confidence)} confidence</span></div><p>${esc(it.how || 'From what the AI found on the web.')}${it.fastSale ? ` Fast sale (under 2 weeks): ${money(it.fastSale, true)}.` : ''}</p></div>`}
+    ${sourcesBox(it.sources, null, `<div class="dfoot">${btn}</div>`)}`;
 }
-function quickBox(d, di, ctx) {
+// The price of each common configuration, when the specs that set the price are unknown. Tap one to get one exact price.
+function cfgTable(it, d, say) {
+  const per = d.theirPrice != null && d.items.filter(x => !x.skip).length === 1 ? d.theirPrice / it.qty : null;
+  const each = it.qty > 1 ? ' each' : '';
+  return `<div class="cfgs"><div class="cask">${ic('help')}<div><b>Which one is it?</b> ${esc(d.ask || `Tell me the ${it.missing}.`)}</div></div>
+    <div class="ctable${per ? ' wv' : ''}"><div class="cfhead"><span>Configuration</span><span>Sells for${each}</span><span>Offer up to${each}</span>${per ? '<span>At their price</span>' : ''}<span></span></div>
+    ${it.configs.map(c => `<button type="button" class="cfg" data-act="fup" data-text="${esc(say + c.config + '.')}"><span class="ccfg">${esc(c.config)}</span><span class="csell">${money(c.sellsFor, true)}</span><span class="coffer">${money(c.offerUpTo, true)}</span>${per ? `<span class="cv">${c.offerUpTo ? levelChip(levelFor(per, c.offerUpTo), true) : ''}</span>` : ''}${ic('down', 'sm go')}</button>`).join('')}</div>
+    <div class="soft small">Tap yours for one exact price, or type the specs below. A photo of the sticker works too.</div></div>`;
+}
+// Under "Sources used": the deep check, which gives the full every-site proof
+function deepFoot(d, di, ctx) {
   const rows = d.items.filter(x => !x.skip), done = rows.filter(x => x.deep).length, todo = rows.length - done;
   const per = S.status?.searchesPerItem || 9;
   const wkey = `${ctx.turn ?? 'a'}:${di}`;
@@ -291,17 +349,17 @@ function quickBox(d, di, ctx) {
     const sold = rows.reduce((a, x) => a + (x.deep?.soldN || 0), 0);
     return `<div class="qbox deepd">${ic('lens')}<div><b>Deep checked.</b> Prices come from real listings on every site, with ${sold} sold in the last 90 days.${single ? '' : ' Open an item to see its listings.'}</div></div>`;
   }
-  const run = S.deep?.deal === wkey;
-  const btn = run ? `<button type="button" class="obtn" data-act="stopDeep">${ic('stop', 'sm')}<b>Stop</b><span>· item ${S.deep.i + 1} of ${S.deep.n}</span></button>`
-    : `<button type="button" class="obtn" data-act="deepDeal" data-ctx="${esc(ctx.turn ?? '')}" data-d="${di}"${S.deep ? ' disabled' : ''}>${ic('lens', 'sm')}<b>${single || todo === 1 ? 'Deep check' : `Deep check all ${todo} items`}</b><span>· about ${todo * per} searches</span></button>`;
-  const nSrc = d.sources.length + d.items.reduce((a, x) => a + x.sources.length, 0);
-  const warn = S.warn === wkey ? (() => {
+  if (S.warn === wkey) {
     const n = todo * per, pct = Math.round(n / 250 * 100), lo = (n * 0.015).toFixed(2), hi = (n * 0.025).toFixed(2);
     return `<div class="bigwarn">${ic('warn')}<div><p><b>This is a big search.</b> This deal has ${todo} different items. A deep check searches about ${per} sites for each one: about ${n} searches. That’s about ${pct}% of your free SerpApi month (250 searches), or about $${lo} to $${hi} on a paid plan.</p><p>Continue, or stay with the AI prices? They’re usually close enough to decide.</p>
       <div class="wbtns"><button type="button" class="obtn" data-act="noDeep">${ic('sparkle', 'sm')}Stay with AI prices</button><button type="button" class="obtn hot" data-act="yesDeep" data-ctx="${esc(ctx.turn ?? '')}" data-d="${di}">${ic('lens', 'sm')}<b>Yes, deep check all ${todo}</b><span>· about ${n} searches</span></button></div>
       <p class="soft small">Or open one item below and deep check only that one.</p></div></div>`;
-  })() : '';
-  return warn || `<div class="qbox">${ic('globe')}<div><b>Quick check.</b> The AI searched the web, like ChatGPT, and found ${nSrc || 'a few'} source${nSrc === 1 ? '' : 's'}${done ? `; ${done} of ${rows.length} items are deep checked` : ''}. Good enough to decide. A deep check gets exact sold counts from every site.</div>${btn}</div>`;
+  }
+  const run = S.deep?.deal === wkey;
+  const btn = run ? `<button type="button" class="obtn deep" data-act="stopDeep">${ic('stop', 'sm')}<b>Stop</b><span>· item ${S.deep.i + 1} of ${S.deep.n}</span></button>`
+    : `<button type="button" class="obtn deep" data-act="deepDeal" data-ctx="${esc(ctx.turn ?? '')}" data-d="${di}"${S.deep ? ' disabled' : ''}>${ic('lens', 'sm')}<b>${single || todo === 1 ? 'Deep check every site' : `Deep check all ${todo} items`}</b><span>· about ${todo * per} searches</span></button>`;
+  const specs = rows.some(unknown);
+  return `<div class="dfoot"><p><b>This is a quick check:</b> the AI’s own web search, like ChatGPT.${done ? ` ${done} of ${rows.length} items are deep checked.` : ''} For proof from every site, a deep check searches eBay, Facebook Marketplace, Amazon, Walmart and Google Shopping, in the US and Europe, and counts the real sold listings.${specs ? ' It’s best after you give the specs, so it searches the right model.' : ''}</p>${btn}</div>`;
 }
 function contactCard(d, key) {
   const s = d.seller;
@@ -316,35 +374,37 @@ function contactCard(d, key) {
       <div class="cbtns">${PHONE() ? `<button type="button" class="obtn sm" data-act="contact" data-key="${esc(key)}">${open ? 'Hide' : 'Contact details'}</button>` : ''}${has ? `<button type="button" class="obtn sm" data-act="copy" data-text="${esc(lines)}">${ic('copy', 'sm')}Copy</button>` : ''}<button type="button" class="obtn sm" data-act="offer" data-name="${esc(d.name)}" data-seller="${esc(s.company || s.name || 'the seller')}">${ic(fb ? 'chat' : 'mail', 'sm')}Write offer</button></div></div>
     ${open ? `<div class="cbody">${s.website ? `<div>${ic('globe', 'sm')}${esc(s.website)}</div>` : ''}${s.address ? `<div>${ic('pin', 'sm')}${esc(s.address)}</div>` : ''}${people}${fb || s.note ? `<div class="soft small">${fb ? ic('chat', 'sm') : ''}${esc(s.note || 'Private seller: message them on Facebook Marketplace.')}</div>` : ''}</div>` : ''}</div>`;
 }
-function dealDetail(d, di, ctx, single) {
-  const sources = d.sources.length ? `<div class="srcbox"><div class="hh">${ic('list', 'sm')}What the AI found${d.sellsFor ? `: about ${money(d.sellsFor)}` : ''}, ${esc(d.confidence)} confidence</div><div class="srcs">${sourcesList(d.sources)}</div></div>` : '';
+function dealDetail(d, di, ctx, single, searched) {
   const one = d.items.length === 1 && d.items[0].qty === 1;
-  const oneDetail = one ? (d.items[0].deep ? `<div class="srcbox">${deepView(d.items[0], itemKey(ctx, di, 0))}</div>` : d.items[0].sources.length && !d.sources.length ? `<div class="srcbox"><div class="hh">${ic('list', 'sm')}What the AI found</div><div class="srcs">${sourcesList(d.items[0].sources)}</div></div>` : '') : '';
-  return `${single ? '' : `<p class="dtitle">${esc(d.title)}</p><div class="reasons">${d.reasons.map(r => `<div class="reason">${toneIcon(r.tone)}<span><b>${esc(r.lead)}</b> ${esc(r.text)}</span></div>`).join('')}</div>`}
-    ${quickBox(d, di, ctx)}${one && d.items[0].deep ? oneDetail : sources + oneDetail}${itemRows(d, di, ctx)}
+  const proof = one && d.items[0].deep ? `<div class="srcbox">${deepView(d.items[0], itemKey(ctx, di, 0))}${deepFoot(d, di, ctx)}</div>`
+    : sourcesBox(one ? [...d.sources, ...d.items[0].sources] : d.sources, searched, deepFoot(d, di, ctx));
+  return `${single ? '' : `<p class="dtitle">${esc(d.title)}</p><div class="reasons">${d.reasons.map(r => `<div class="reason">${toneIcon(r.tone)}<span><b>${esc(r.lead)}</b> ${esc(r.text)}</span></div>`).join('')}</div>${one && unknown(d.items[0]) ? cfgTable(d.items[0], d, 'It’s the ') : ''}`}
+    ${proof}${itemRows(d, di, ctx)}
     ${d.idea ? `<div class="idea">${ic('bulb', 'sm')}<span><b>Idea:</b> ${esc(d.idea)}</span>${d.ideaSplit ? ic('scissors', 'sm end') : ''}</div>` : ''}
     ${contactCard(d, `${ctx.turn ?? 'a'}:${di}`)}`;
 }
 function verdictCard(d) {
-  const approx = d.items.some(x => !x.skip && !x.deep);
+  const approx = d.items.some(x => !x.skip && !x.deep), r = d.range;
+  const one = d.items.filter(x => !x.skip).length === 1 ? d.items.find(x => !x.skip) : null;
   return `<div class="card verdict"><div class="vtop">${levelIcon(d.level)}<div class="vt"><div class="vname">${esc(d.name)}</div><div class="vtitle">${esc(d.title)}</div></div>
-      <div class="vpay"><span>Offer up to</span><b>${money(d.offerUpTo, approx) || '—'}</b><span>${esc(d.offerNote)}</span></div></div>
-    <div class="reasons">${d.reasons.map(r => `<div class="reason">${toneIcon(r.tone)}<span><b>${esc(r.lead)}</b> ${esc(r.text)}</span></div>`).join('')}</div>
-    <div class="vmeta">${d.theirPrice != null ? `<span>Their price <b>${money(d.theirPrice)}</b></span>` : d.theirPriceNote ? `<span>Their price <b>${esc(d.theirPriceNote)}</b></span>` : ''}${d.sellsFor ? `<span>Sells for <b>${money(d.sellsFor, approx)}</b></span>` : ''}${d.fastSale ? `<span>Fast sale <b>${money(d.fastSale, approx)}</b></span>` : ''}${levelChip(d.level)}</div></div>`;
+      <div class="vpay"><span>Offer up to</span><b>${offerOf(d) || '—'}</b><span>${esc(r ? 'depends on the specs' : d.offerNote)}</span></div></div>
+    <div class="reasons">${d.reasons.map(x => `<div class="reason">${toneIcon(x.tone)}<span><b>${esc(x.lead)}</b> ${esc(x.text)}</span></div>`).join('')}</div>
+    ${one && unknown(one) ? cfgTable(one, d, one.qty > 1 ? `They’re ` : 'It’s the ') : ''}
+    <div class="vmeta">${d.theirPrice != null ? `<span>Their price <b>${money(d.theirPrice)}</b></span>` : d.theirPriceNote ? `<span>Their price <b>${esc(d.theirPriceNote)}</b></span>` : ''}${r ? `<span>Sells for <b>${rng(r.sellsLo, r.sellsHi, true)}</b></span>` : d.sellsFor ? `<span>Sells for <b>${money(d.sellsFor, approx)}</b></span>` : ''}${d.fastSale ? `<span>Fast sale <b>${money(d.fastSale, approx)}</b></span>` : ''}${levelChip(d.level)}</div></div>`;
 }
 function dealsTable(a, ctx, focus) {
   const deals = focus != null ? [[a.deals[focus], focus]] : a.deals.map((d, i) => [d, i]);
   const rows = deals.map(([d, di]) => {
     const key = `d${ctx.turn ?? 'a'}:${di}`, open = S.open.has(key) || focus != null;
-    const approx = d.items.some(x => !x.skip && !x.deep), deepN = d.items.filter(x => x.deep).length;
+    const deepN = d.items.filter(x => x.deep).length;
     return `<div class="deal${open ? ' open' : ''}" style="--dc:${colorOf(di)}">
       <button type="button" class="drow" data-act="toggle" data-o="${esc(key)}" aria-expanded="${open}"${focus != null ? ' disabled' : ''}>
         <span class="letter">${esc(d.letter)}</span>
         <span class="dname"><b>${esc(d.name)}</b><span>${esc(d.sub)}</span></span>
         <span class="dtheir"><span class="pl">Their price</span>${d.theirPrice != null ? money(d.theirPrice) : esc(d.theirPriceNote || '—')}</span>
-        <span class="doffer"><span class="pl">Offer up to</span><b>${money(d.offerUpTo, approx) || '—'}</b><span>${esc(d.offerNote)}</span></span>
+        <span class="doffer"><span class="pl">Offer up to</span><b>${offerOf(d) || '—'}</b><span>${esc(d.range ? 'depends on specs' : d.offerNote)}</span></span>
         <span class="dverd">${levelChip(d.level, true)}${deepN ? `<span class="deepn">${deepN} of ${d.items.length} deep checked</span>` : ''}</span>${focus != null ? '<span></span>' : ic('down', 'chev')}</button>
-      ${open ? `<div class="ddet">${dealDetail(d, di, ctx, false)}</div>` : ''}</div>`;
+      ${open ? `<div class="ddet">${dealDetail(d, di, ctx, false, null)}</div>` : ''}</div>`;
   }).join('');
   return `<div class="card dtable"><div class="dhead"><span>What you sent${focus != null ? '' : ' · tap to open'}</span><span>Their price</span><span>Offer up to</span><span>Verdict</span><span></span></div>${rows}</div>`;
 }
@@ -355,20 +415,21 @@ function summaryCard(a) {
   const names = { excellent: 'excellent', good: 'good', careful: 'OK, be careful', skip: 'not worth it' };
   return `<div class="card sum"><span class="sic">${ic('layers')}</span><div class="sbody"><b class="sn">${a.deals.length} deals</b>
       <div class="scount">${Object.entries(c).filter(([, n]) => n).map(([k, n]) => `<span class="chip ${LV[k].cls} sm">${ic(LV[k].icon, 'sm')}${n} ${names[k]}</span>`).join('')}</div>
-      <p>${esc(a.reply)}</p></div>
-    ${best ? `<div class="best"><span>Best deal</span><b>${esc(best.letter)}</b><span>offer up to ${money(best.offerUpTo, best.items.some(x => !x.skip && !x.deep))}</span></div>` : ''}</div>`;
+      <p>${esc(a.reply)}</p>${a.searched?.pages ? `<p class="searched">${ic('globe', 'sm')}The AI ran ${a.searched.searches} web searches and went through ${a.searched.pages} pages on ${a.searched.siteN} sites. Open a deal to see its sources.</p>` : ''}</div>
+    ${best ? `<div class="best"><span>Best deal</span><b>${esc(best.letter)}</b><span>offer up to ${offerOf(best)}</span></div>` : ''}</div>`;
 }
 function answerHtml(a, ctx) {
   if (!a) return '';
   const demo = a.demo ? `<div class="demo">${ic('sparkle', 'sm')}Sample answer. Real checks start once OPENAI_API_KEY is set on the server.</div>` : '';
   const read = a.read ? `<div class="read">${ic('layers', 'sm')}<span>${esc(a.read)}</span></div>` : '';
-  if (!a.deals.length) return `${demo}<div class="reply">${esc(a.reply).replace(/\n/g, '<br>')}</div><button type="button" class="link small" data-act="copy" data-text="${esc(a.reply)}">${ic('copy', 'sm')}Copy</button>`;
+  if (!a.deals.length) return `${demo}${stepsBar(a, ctx)}<div class="reply">${esc(a.reply).replace(/\n/g, '<br>')}</div><button type="button" class="link small" data-act="copy" data-text="${esc(a.reply)}">${ic('copy', 'sm')}Copy</button>`;
   const focus = ctx.focus;
-  if (a.deals.length === 1) return `${demo}${read}${verdictCard(a.deals[0])}${dealDetail(a.deals[0], 0, ctx, true)}`;
+  const bar = stepsBar(a, ctx);
+  if (a.deals.length === 1) return `${demo}${bar}${read}${verdictCard(a.deals[0])}${dealDetail(a.deals[0], 0, ctx, true, a.searched)}`;
   if (focus != null && a.deals[focus]) {
     return `${demo}<div class="read">${ic('layers', 'sm')}<span>Deal ${esc(a.deals[focus].letter)} of the ${a.deals.length} deals you sent together on ${new Date(S.check.createdAt).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}.</span><button type="button" class="link" data-act="seeBatch">See all ${a.deals.length} →</button></div>${dealsTable(a, ctx, focus)}`;
   }
-  return `${demo}${read}${summaryCard(a)}${dealsTable(a, ctx, null)}`;
+  return `${demo}${bar}${read}${summaryCard(a)}${dealsTable(a, ctx, null)}`;
 }
 
 function entryOf(c, k) { return S.entries.find(e => e.id === c.id && e.k === (k || 'm')); }
@@ -380,7 +441,7 @@ function headerCard(c) {
   return `<div class="card hcard"><div class="htop"><span class="thumb lg">${thumb}</span><div class="ht"><b>${esc(e.name)}</b><span class="soft small">${ic('clock', 'sm')}Checked ${when(c.createdAt)} · Prices from that day. Nothing re-searched.</span></div>
       <button type="button" class="obtn sm${e.pinned ? ' on' : ''}" data-act="pinCur">${ic('pin', 'sm')}${e.pinned ? 'Pinned' : 'Pin'}</button>
       <button type="button" class="obtn sm" data-act="askRefresh">${ic('refresh', 'sm')}Refresh prices</button>
-      ${deal ? `<div class="hpay"><span>Offer up to</span><b>${money(deal.offerUpTo, deal.items.some(x => !x.skip && !x.deep))}</b></div>` : ''}</div>
+      ${deal ? `<div class="hpay"><span>Offer up to</span><b>${offerOf(deal)}</b></div>` : ''}</div>
     ${S.askRefresh ? `<div class="confirm">${ic('refresh', 'sm')}<span>Refresh prices? This runs a new quick check (a few cents). This saved verdict stays as it is, and deep checks are not re-run unless you ask.</span><button type="button" class="obtn sm" data-act="noRefresh">Cancel</button><button type="button" class="obtn sm hot" data-act="doRefresh">Refresh</button></div>` : ''}
     <label class="note"><span class="hh">${ic('note', 'sm')}Your note</span><textarea data-note="${esc(k)}" rows="2" placeholder="Add a note, like “Bought, paid $4,200”">${esc(e.note)}</textarea>
     <span class="soft small">Write what you paid and what it sold for. Later Ndoshta can compare its prices with what really happened.</span></label></div>
@@ -393,12 +454,12 @@ function drawConvo(scroll) {
   const focus = k && k.startsWith('d') && !S.showAll ? +k.slice(1) : null;
   let html = S.fromList && c.status === 'done' ? headerCard(c) : '';
   html += bubble(c.input.text, c.input.files);
-  if (c.status === 'working') html += brainRow(working(c.createdAt, c.input.files));
+  if (c.status === 'working') html += brainRow(working(c.createdAt, c.input.files, c.steps));
   else if (c.status === 'error') html += brainRow(`<div class="errbox">${ic('warn', 'sm')}<span>${esc(c.error)}</span><button type="button" class="obtn sm" data-act="doRefresh">${ic('refresh', 'sm')}Try again</button></div>`);
-  else html += brainRow(answerHtml(c.answer, { turn: null, focus }));
+  else html += brainRow(answerHtml(c.answer, { turn: null, focus }), S.folding?.has('sa'));
   c.turns.forEach((t, ti) => {
     html += bubble(t.you.text, t.you.files);
-    html += brainRow(t.brain.status === 'working' ? working(t.at, t.you.files) : t.brain.status === 'error' ? `<div class="errbox">${ic('warn', 'sm')}<span>${esc(t.brain.error)}</span></div>` : answerHtml(t.brain.answer, { turn: ti, focus: null }));
+    html += brainRow(t.brain.status === 'working' ? working(t.at, t.you.files, t.brain.steps) : t.brain.status === 'error' ? `<div class="errbox">${ic('warn', 'sm')}<span>${esc(t.brain.error)}</span></div>` : answerHtml(t.brain.answer, { turn: ti, focus: null }), S.folding?.has(`s${ti}`));
   });
   const last = c.turns.length ? c.turns[c.turns.length - 1].brain.answer : c.answer;
   if (last?.followups?.length && !busy(c)) html += `<div class="fups">${last.followups.map(f => `<button type="button" class="fup" data-act="fup" data-text="${esc(f)}">↳ ${esc(f)}</button>`).join('')}</div>`;
@@ -422,12 +483,16 @@ function poll() {
       const c = await api(`/api/checks/${S.check.id}`);
       if (S.check?.id !== c.id) return;
       const was = busy(S.check);
+      // which answers just finished: their step lists fold away, then the answer fades in
+      const ended = [...(S.check.status === 'working' && c.status === 'done' ? ['sa'] : []),
+        ...c.turns.map((t, i) => S.check.turns[i]?.brain.status === 'working' && t.brain.status === 'done' ? `s${i}` : null).filter(Boolean)];
       S.check = c;
+      if (ended.length) { S.folding = new Set(ended); clearTimeout(S.foldT); S.foldT = setTimeout(() => { S.folding = null; }, 900); }
       drawConvo(was && !busy(c));
       if (!busy(c)) loadEntries();
     } catch {}
     poll();
-  }, 2000);
+  }, 1500);
 }
 
 // ---------- routing ----------

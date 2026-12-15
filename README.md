@@ -35,7 +35,7 @@ Type these only into your host's settings or your server's `.env` file, never in
 | `SERPAPI_KEY` | Deep checks | https://serpapi.com/manage-api-key (free plan: 250 searches a month) |
 | `DATA_DIR` | Where saved checks and uploaded files are kept | Default `./data` |
 
-Models: `gpt-6.3-astra` for checks and follow-ups, `gpt-6-luna` for sorting deep-check listings. Change them with `OPENAI_MODEL` and `OPENAI_FAST_MODEL`. Optional: `FB_CITIES` (Facebook cities for the deep check, separated by `;`) and `EUR_USD` (default 1.1).
+Models: `gpt-6.3-astra` for checks and follow-ups, `gpt-6-luna` for sorting deep-check listings. Change them with `OPENAI_MODEL` and `OPENAI_FAST_MODEL`. `QUICK_EFFORT` (low, medium or high; default medium) sets how hard a quick check searches. While a check runs, the screen lists the Brain's steps as they happen; OpenAI only streams those steps for verified organizations, and Ndoshta quietly falls back to a timed list otherwise (`OPENAI_STREAM=no` skips the first try). Optional: `FB_CITIES` (Facebook cities for the deep check, separated by `;`) and `EUR_USD` (default 1.1).
 
 ## Sign-in
 

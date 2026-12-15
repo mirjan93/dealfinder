@@ -136,7 +136,7 @@ a{color:var(--acc)}
 .uatt{display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end}
 .uimg img{display:block;width:64px;height:64px;border-radius:10px;object-fit:cover;box-shadow:0 0 0 1px var(--line)}
 .ubub{padding:9px 14px;border-radius:16px 16px 4px 16px;background:var(--chip);font-size:14.5px;white-space:pre-wrap;overflow-wrap:anywhere}
-.brain{display:flex;gap:12px;align-items:flex-start}
+.brain{display:flex;gap:12px;align-items:flex-start;scroll-margin-top:16px}
 .av{width:32px;height:32px;flex:none;border-radius:10px;background:#eef2ff;color:#4f46e5;display:flex;align-items:center;justify-content:center}
 .av .i{stroke-width:1.5}
 .bbody{flex:1;min-width:0;display:flex;flex-direction:column;gap:14px}
@@ -213,6 +213,70 @@ a{color:var(--acc)}
 .src a,.lst a{color:var(--soft);display:flex}
 .tag{display:inline-block;padding:1px 7px;border-radius:999px;background:var(--chip);font-size:11px;font-weight:700;color:var(--soft);white-space:nowrap}
 .tag.sold{background:#dcfce7;color:#047857}
+.tag.store,.tag.retail{background:#dbeafe;color:#1d4ed8}
+.tag.forum{background:#ffedd5;color:#c2410c}
+.stext{min-width:0;display:flex;flex-direction:column;gap:1px}
+.swhy{font-size:11.5px;color:var(--soft);line-height:1.35}
+.src.out .sname,.src.out .sprice{color:var(--soft)}.src.out .sprice{text-decoration:line-through;font-weight:600}
+.sgrp{margin-top:6px;padding-top:6px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--soft)}
+.sgrp.out{color:#9a3412}
+.searched{margin:0;font-size:13px;color:var(--body);line-height:1.5}
+.sum .searched{display:flex;align-items:center;gap:6px;font-size:12.5px;color:var(--soft);margin-top:6px}
+.site>span{font-variant-numeric:tabular-nums}
+span.site{cursor:default}
+
+/* under the sources: the deep check, the full every-site proof */
+.dfoot{display:flex;align-items:center;gap:10px 14px;flex-wrap:wrap;margin-top:8px;padding-top:12px;border-top:1px solid var(--line)}
+.dfoot p{flex:1;min-width:240px;margin:0;font-size:13px;color:var(--soft);line-height:1.5}
+.dfoot p b{color:var(--ink)}
+.obtn.deep{background:var(--acc);border-color:var(--acc);color:#fff;min-height:44px;padding:8px 16px;font-size:14px;box-shadow:0 6px 16px rgba(79,70,229,.25)}
+.obtn.deep>span{color:#c7d2fe}.obtn.deep .i{color:#fff}
+.obtn.deep:hover:not(:disabled){background:#4338ca;border-color:#4338ca}
+.obtn.deep:disabled{opacity:.55;box-shadow:none}
+.idet .dfoot{margin-top:4px}
+
+/* price by configuration, when the specs aren't known */
+.cfgs{display:flex;flex-direction:column;gap:8px}
+.cask{display:flex;gap:10px;align-items:flex-start;padding:10px 12px;border-radius:10px;background:var(--acc-soft);font-size:13.5px;color:var(--body);line-height:1.45}
+.cask>.i{color:var(--acc);flex:none;margin-top:1px}
+.cask b{color:var(--ink)}
+.ctable{border-radius:12px;box-shadow:0 0 0 1px var(--line);overflow:hidden;background:#fff}
+.cfhead,.cfg{display:grid;grid-template-columns:1fr 92px 100px 18px;align-items:center;gap:10px}
+.ctable.wv .cfhead,.ctable.wv .cfg{grid-template-columns:1fr 92px 100px 150px 18px}
+.cfhead{padding:7px 12px;font-size:11px;font-weight:800;letter-spacing:.05em;text-transform:uppercase;color:var(--soft);background:#fafbfc}
+.cfhead span:nth-child(n+2){text-align:right}
+.cfg{width:100%;padding:10px 12px;border:0;border-top:1px solid var(--line);background:transparent;text-align:left;font-size:14px}
+.cfg:hover{background:#fafbff}
+.ccfg{font-weight:700;color:var(--ink)}
+.csell{text-align:right;color:var(--body)}
+.coffer{text-align:right;font-weight:800}
+.cv{display:flex;justify-content:flex-end}
+.cfg .go{transform:rotate(-90deg);color:var(--soft)}
+.ioffer>span,.isell>span{display:block}
+
+/* what the Brain is doing, as a list */
+.steps{display:flex;flex-direction:column;gap:7px;padding:4px 0}
+.step{display:flex;align-items:flex-start;gap:9px;font-size:14px;color:var(--ink);line-height:1.4;animation:stepin .3s ease both}
+.step .spin{margin-top:4px}
+.step.done{color:var(--soft)}
+.step.done>.i{color:#059669;margin-top:2px;flex:none}
+.stime{font-size:12px;color:var(--soft);padding-left:21px}
+@keyframes stepin{from{opacity:0;transform:translateY(-4px)}to{opacity:1;transform:none}}
+.sbar{border-radius:10px}
+.sbtn{display:inline-flex;align-items:center;gap:7px;border:0;background:none;padding:2px 0;font-size:13px;font-weight:600;color:var(--soft)}
+.sbtn .chev{transition:transform .3s ease}
+.sbar.open .sbtn .chev{transform:rotate(180deg)}
+.sbar .steps{margin:6px 0 2px;padding:10px 12px;border-left:2px solid var(--line)}
+.sbar .step{font-size:13px}
+/* when the answer arrives, the steps fold away into the one line above, then the answer fades in */
+.sfold{display:grid;grid-template-rows:1fr;animation:sfold .45s ease .1s forwards}
+.sfold>div{overflow:hidden;min-height:0}
+.sfold .step{animation:none}
+@keyframes sfold{to{grid-template-rows:0fr;opacity:0}}
+.brain.fresh .bbody>:not(.sbar){animation:afresh .4s ease .4s both}
+@keyframes afresh{from{opacity:0;transform:translateY(6px)}to{opacity:1;transform:none}}
+.brain.fresh+.fups{animation:afresh .4s ease .5s both}
+@media (prefers-reduced-motion:reduce){.sfold{display:none}.brain.fresh .bbody>*{animation:none}}
 .sites{display:flex;flex-wrap:wrap;gap:6px}
 .site{display:inline-flex;align-items:center;gap:6px;height:30px;padding:0 10px;border:1px solid var(--line);border-radius:999px;background:#fff;font-size:12px;font-weight:700}
 .site span{color:var(--soft);font-weight:500}
@@ -315,6 +379,7 @@ a{color:var(--acc)}
 @media (max-width:759px){
   .slot{display:none}
   .phead{display:flex;align-items:center;gap:6px;padding:calc(8px + env(safe-area-inset-top)) 12px 8px;position:sticky;top:0;z-index:10;background:var(--bg)}
+  .brain{scroll-margin-top:calc(68px + env(safe-area-inset-top))}
   .phead .sp{flex:1}
   .home{padding:16px 16px 24px;justify-content:flex-start;gap:14px}
   .hero{padding-top:8vh}
@@ -335,9 +400,21 @@ a{color:var(--acc)}
   .vpay{width:100%;text-align:left;border-left:0;padding:8px 0 0;border-top:1px solid var(--line);flex-direction:row;align-items:baseline;gap:8px}
   .vtitle{font-size:16px}
   .vmeta .chip{margin-left:0}
-  .src{grid-template-columns:1fr auto 20px;gap:4px 10px}
-  .src .stitle{grid-column:1/-1;grid-row:2;white-space:normal}
-  .src .tag,.src .sdate{display:none}
+  .src{gap:4px 10px}
+  .src .stitle{white-space:normal}
+  .src .sdate{display:none}
+  .src .stext{grid-column:1/-1;grid-row:2}
+  .src .tag{justify-self:start}
+  .src{grid-template-columns:1fr auto auto 20px}
+  .dfoot .obtn.deep{width:100%;justify-content:center}
+  .cfhead,.cfg,.ctable.wv .cfhead,.ctable.wv .cfg{grid-template-columns:1fr 58px 74px 14px;gap:4px 8px}
+  .cfhead span{white-space:nowrap}
+  .cfhead{font-size:10px;letter-spacing:.03em}
+  .cfhead span:nth-child(4):not(:last-child){display:none}
+  .ctable.wv .cv{grid-column:1/-1;grid-row:2;justify-content:flex-start}
+  .ctable.wv .cfg .go{grid-row:1;grid-column:4}
+  .cfg{font-size:13.5px;padding:10px}
+  .ccfg{font-size:13px}
   .ihead{display:none}
   .irow{grid-template-columns:44px 1fr auto 18px;gap:8px 10px;padding:10px 12px}
   .igrade{display:none}
