@@ -1,25 +1,28 @@
 # One-click setup on Render (render.com): New > Blueprint > pick this repo.
 # Render asks for the values marked sync: false. Type them there, never in chat or in this file.
+#
+# Free plan: costs nothing, but it sleeps after about 15 minutes without visits (the first
+# visit after that takes about a minute) and saved checks are wiped when it restarts or
+# redeploys. Good for trying Ndoshta. For keeps, use your own server (docs/ubuntu-apache.md)
+# or a paid Render plan with a disk mounted at /var/data and DATA_DIR=/var/data.
 services:
   - type: web
     name: ndoshta
     runtime: node
-    plan: starter
+    plan: free
     buildCommand: npm ci
     startCommand: npm start
     healthCheckPath: /healthz
     envVars:
+      - key: NODE_VERSION
+        value: "22"
       - key: APP_USER
         sync: false
       - key: APP_PASSWORD
         sync: false
       - key: SESSION_SECRET
         generateValue: true
-      - key: SERPAPI_KEY
-        sync: false
       - key: OPENAI_API_KEY
         sync: false
-      - key: FB_LOCATION
-        value: New York, New York, United States
-      - key: FB_LOCATION_EU
-        value: Berlin, Germany
+      - key: SERPAPI_KEY
+        sync: false
