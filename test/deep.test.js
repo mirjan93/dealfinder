@@ -49,3 +49,10 @@ test('without a SerpApi key it shows sample listings', async () => {
   assert.equal(d.demo, true);
   assert.ok(d.listings.length > 0);
 });
+
+test('a deep check of an item with unknown specs keeps the margin of its configurations', async () => {
+  const { applyDeep } = await import('../lib/deep.js');
+  const it = { qty: 1, sellsFor: null, offerUpTo: null, range: { sellsLo: 400, sellsHi: 800, offerLo: 300, offerHi: 600 } };
+  applyDeep(it, { sellsFor: 600, fastSale: 540, confidence: 'medium' });
+  assert.equal(it.offerUpTo, 450);
+});
