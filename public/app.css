@@ -107,6 +107,7 @@ a{color:var(--acc)}
 .hlr{display:flex;align-items:center;gap:12px;padding:11px 4px;border:0;border-bottom:1px solid var(--line);background:transparent;text-align:left;font-size:14.5px}
 .hlr:hover{background:var(--chip)}
 .hlr .hn{flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.hlr.ph{gap:11px;padding:9px 4px}.hlr.ph .rtext{flex:1;gap:2px}.hlr.ph .rname{font-size:14px}.hlr.ph .rsub{font-size:12px}.hlr.ph .go{transform:rotate(-90deg);color:var(--soft)}
 
 /* chat bar */
 .composer{display:flex;flex-direction:column;gap:8px}

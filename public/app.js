@@ -154,11 +154,12 @@ function groups() {
   return g;
 }
 const keyOf = e => `${e.id}:${e.k}`;
+const rowThumb = e => e.thumb ? `<img src="/api/files/${esc(e.thumb)}" alt="" loading="lazy">` : e.letter ? `<b style="color:${colorOf(e.deal)}">${esc(e.letter)}</b>` : ic('img', 'sm');
+const rowSub = e => e.status === 'working' ? `<span class="spin"></span>Checking…` : e.status === 'error' ? `<span class="dot lv-skip"></span>Didn’t finish` :
+  `${e.level ? `<span class="dot ${LV[e.level].cls}" title="${esc(LV[e.level].label)}"></span>` : ''}${e.offer != null ? `<span>${money(e.offer, e.approx)}</span><span>·</span>` : ''}<span>${timeOrDay(e.at)}</span>`;
 function row(e, phone) {
   const k = keyOf(e), on = S.route.id === e.id && (S.route.k || 'm') === e.k;
-  const thumb = e.thumb ? `<img src="/api/files/${esc(e.thumb)}" alt="" loading="lazy">` : e.letter ? `<b style="color:${colorOf(e.deal)}">${esc(e.letter)}</b>` : ic('img', 'sm');
-  const sub = e.status === 'working' ? `<span class="spin"></span>Checking…` : e.status === 'error' ? `<span class="dot lv-skip"></span>Didn’t finish` :
-    `${e.level ? `<span class="dot ${LV[e.level].cls}"></span>` : ''}${e.offer != null ? `<span>${money(e.offer, e.approx)}</span><span>·</span>` : ''}<span>${timeOrDay(e.at)}</span>`;
+  const thumb = rowThumb(e), sub = rowSub(e);
   const name = S.rename === k ? `<input class="ren" data-ren="${esc(k)}" value="${esc(e.name)}" aria-label="New name">` : `<span class="rname">${esc(e.name)}</span>`;
   const menu = S.menu === k ? `<div class="rmenu" role="menu">
       <button type="button" role="menuitem" data-act="ren" data-k="${esc(k)}">${ic('edit', 'sm')}Rename</button>
@@ -212,7 +213,9 @@ function drawHomeList() {
   const box = $('#homelist'); if (!box) return;
   const e = S.entries.slice(0, 3);
   box.innerHTML = e.length ? `<div class="hl"><div class="hlh"><span>Saved checks</span><button type="button" class="link" data-act="seeAll">See all ${S.entries.length} →</button></div>
-    ${e.map(x => `<button type="button" class="hlr" data-act="openEntry" data-k="${esc(keyOf(x))}"><span class="hn">${esc(x.name)}</span>${x.status === 'working' ? '<span class="soft">Checking…</span>' : levelChip(x.level, true)}<span class="soft">${timeOrDay(x.at)}</span></button>`).join('')}</div>` : '';
+    ${e.map(x => PHONE()
+      ? `<button type="button" class="hlr ph" data-act="openEntry" data-k="${esc(keyOf(x))}"><span class="thumb lg">${rowThumb(x)}</span><span class="rtext"><span class="rname">${esc(x.name)}</span><span class="rsub">${rowSub(x)}</span></span>${ic('down', 'sm go')}</button>`
+      : `<button type="button" class="hlr" data-act="openEntry" data-k="${esc(keyOf(x))}"><span class="hn">${esc(x.name)}</span>${x.status === 'working' ? '<span class="soft">Checking…</span>' : levelChip(x.level, true)}<span class="soft">${timeOrDay(x.at)}</span></button>`).join('')}</div>` : '';
 }
 
 // ---------- a check ----------
@@ -450,7 +453,7 @@ async function route() {
 function drawFrame() {
   if ($('#slot')) { $('#slot').classList.toggle('open', S.side); return; }
   $('#app').innerHTML = `<div id="slot" class="slot${S.side ? ' open' : ''}"><aside class="rail"></aside><aside class="panel hside-open"></aside></div>
-    <div class="main"><header class="phead"><button type="button" class="ib" data-act="drawer" aria-label="Saved checks">${ic('menu')}</button>${OWL(26)}<span class="sp"></span><button type="button" class="ib" data-act="new" aria-label="New check">${ic('edit')}</button></header>
+    <div class="main"><header class="phead"><button type="button" class="ib" data-act="drawer" aria-label="Saved checks">${ic('menu')}</button>${S.route.id ? OWL(26) : ''}<span class="sp"></span><button type="button" class="ib" data-act="new" aria-label="New check">${ic('edit')}</button></header>
     <main id="view"></main></div>
     <div id="drawer" class="drawer"><button type="button" class="dim" data-act="drawer" aria-label="Close saved checks" tabindex="-1"></button><aside class="dpanel"></aside></div>
     <input type="file" id="pick" accept="${ACCEPT}" multiple hidden><input type="file" id="snap" accept="image/*" capture="environment" hidden>`;
