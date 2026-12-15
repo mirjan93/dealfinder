@@ -1,13 +1,19 @@
 {
   "name": "dealfinder",
-  "version": "0.2.0",
+  "version": "1.0.0",
   "private": true,
   "type": "module",
-  "description": "Private price-check tool: live listings from SerpApi, AI web search (ChatGPT), photo check, deal levels and a listing label maker.",
-  "scripts": { "start": "node server.js", "test": "node --test" },
-  "engines": { "node": ">=20" },
+  "description": "Ndoshta: a private tool that tells you if a deal is worth it. Send photos, PDFs, lists or text; the Brain (OpenAI) checks prices on the web, and a deep check (SerpApi) counts real sales.",
+  "scripts": {
+    "start": "node server.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20"
+  },
   "dependencies": {
     "express": "^4.21.2",
-    "openai": "^7.74.0"
+    "openai": "^7.74.0",
+    "read-excel-file": "^9.3.28"
   }
 }
