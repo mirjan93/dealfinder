@@ -3,6 +3,7 @@
 // so the phone and the computer see the same list.
 
 const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const ic = (n, cls = '') => `<svg class="i ${cls}" aria-hidden="true"><use href="#i-${n}"/></svg>`;
 const safeUrl = u => (/^https:\/\//i.test(String(u || '')) ? esc(u) : '');
@@ -88,6 +89,7 @@ const S = {
   side: localStorage.getItem('side') === 'open' && WIDE(), drawer: false,
   q: '', filter: 'all', menu: null, rename: null, undo: null,
   attach: [], sending: false, text: '',
+  wk: { show: 'all', cat: 'all', best: false, off: new Set(), sel: null },
   open: new Set(), all: new Set(), srcSite: {}, warn: null, deep: null, askRefresh: false, contact: new Set(), showAll: false
 };
 
@@ -197,32 +199,48 @@ function autosize(t) { t.style.height = 'auto'; t.style.height = Math.min(t.scro
 
 // ---------- saved checks (side menu on the computer, drawer on the phone) ----------
 async function loadEntries() {
-  try { const j = await api('/api/checks'); S.entries = j.entries; drawSide(); if (!S.route.id) drawHomeList(); } catch {}
+  try { const j = await api('/api/checks'); S.entries = j.entries; drawSide(); if (S.route.week) drawWeek(); else if (!S.route.id) drawHomeList(); } catch {}
 }
+// Lines from one chat stay together under "From one chat · N deals", in the day of its latest line.
+// Pinned lines go to the top on their own.
 function groups() {
   const q = S.q.trim().toLowerCase();
   const list = S.entries.filter(e => (!q || e.name.toLowerCase().includes(q)) && (S.filter === 'all' || (S.filter === 'pin' ? e.pinned : e.level === S.filter)));
   const now = new Date(), y = new Date(now); y.setDate(now.getDate() - 1);
   const g = { Pinned: [], Today: [], Yesterday: [], Earlier: [] };
+  const chats = new Map();
   for (const e of list) {
-    const d = new Date(e.at).toDateString();
-    (e.pinned ? g.Pinned : d === now.toDateString() ? g.Today : d === y.toDateString() ? g.Yesterday : g.Earlier).push(e);
+    if (e.pinned) { g.Pinned.push({ at: e.at, lines: [e] }); continue; }
+    if (!chats.has(e.id)) chats.set(e.id, { at: e.at, lines: [], n: 0 });
+    const c = chats.get(e.id);
+    c.lines.push(e);
+    if (e.at > c.at) c.at = e.at;
   }
+  for (const c of chats.values()) {
+    const d = new Date(c.at).toDateString();
+    c.n = S.entries.filter(e => e.id === c.lines[0].id && e.hasDeal).length;
+    (d === now.toDateString() ? g.Today : d === y.toDateString() ? g.Yesterday : g.Earlier).push(c);
+  }
+  for (const k of Object.keys(g)) g[k].sort((a, b) => b.at.localeCompare(a.at));
   return g;
 }
+const chatHtml = (c, phone) => c.lines[0].chatN > 1 && !c.lines[0].pinned
+  ? `<div class="chatg"><div class="cgh">${ic('chat', 'sm')}<span>From one chat · ${c.n} deal${c.n === 1 ? '' : 's'}</span></div>${c.lines.map(e => row(e, phone)).join('')}</div>`
+  : c.lines.map(e => row(e, phone)).join('');
 const keyOf = e => `${e.id}:${e.k}`;
 function row(e, phone) {
   const k = keyOf(e), on = S.route.id === e.id && (S.route.k || 'm') === e.k;
   const thumb = e.thumb ? `<img src="/api/files/${esc(e.thumb)}" alt="" loading="lazy">` : e.letter ? `<b style="color:${colorOf(e.deal)}">${esc(e.letter)}</b>` : ic('img', 'sm');
   const sub = e.status === 'working' ? `<span class="spin"></span>Checking…` : e.status === 'error' ? `<span class="dot lv-skip"></span>Didn’t finish` :
     `${e.level ? `<span class="dot ${LV[e.level].cls}"></span>` : ''}${e.offerRange ? `<span>${rng(e.offerRange[0], e.offerRange[1], true)}</span><span>·</span>` : e.offer != null ? `<span>${money(e.offer, e.approx)}</span><span>·</span>` : ''}<span>${timeOrDay(e.at)}</span>`;
+  const fresh = e.isNew && !on ? `<span class="newb">NEW</span>` : '';
   const name = S.rename === k ? `<input class="ren" data-ren="${esc(k)}" value="${esc(e.name)}" aria-label="New name">` : `<span class="rname">${esc(e.name)}</span>`;
   const menu = S.menu === k ? `<div class="rmenu" role="menu">
       <button type="button" role="menuitem" data-act="ren" data-k="${esc(k)}">${ic('edit', 'sm')}Rename</button>
       <button type="button" role="menuitem" data-act="pin" data-k="${esc(k)}">${ic('pin', 'sm')}${e.pinned ? 'Unpin' : 'Pin to top'}</button>
       <button type="button" role="menuitem" class="del" data-act="del" data-k="${esc(k)}">${ic('trash', 'sm')}Delete</button></div>` : '';
-  return `<div class="row${on ? ' on' : ''}${phone ? ' ph' : ''}">
-    <button type="button" class="ropen" data-act="openEntry" data-k="${esc(k)}"><span class="thumb">${thumb}</span><span class="rtext">${name}<span class="rsub">${sub}</span></span></button>
+  return `<div class="row${on ? ' on' : ''}${phone ? ' ph' : ''}${fresh ? ' isnew' : ''}">
+    <button type="button" class="ropen" data-act="openEntry" data-k="${esc(k)}"><span class="thumb">${thumb}</span><span class="rtext">${name}<span class="rsub">${sub}</span></span>${fresh}</button>
     ${e.pinned ? `<span class="rpin" title="Pinned">${ic('pin', 'sm')}</span>` : ''}
     <button type="button" class="rmore" data-act="menu" data-k="${esc(k)}" aria-label="More for ${esc(e.name)}" title="Rename, pin or delete">${ic('more', 'sm')}</button>${menu}</div>`;
 }
@@ -232,9 +250,10 @@ function listHtml(phone) {
   const g = groups();
   const filt = [['all', 'All'], ['pin', ''], ['excellent', ''], ['good', ''], ['careful', ''], ['skip', '']].map(([k, l]) =>
     `<button type="button" class="fbtn${S.filter === k ? ' on' : ''}" data-act="filter" data-f="${k}" title="${k === 'all' ? 'All' : k === 'pin' ? 'Pinned' : LV[k].label + ' only'}">${k === 'all' ? l : k === 'pin' ? ic('pin', 'sm') : `<span class="dot ${LV[k].cls}"></span>`}${k === 'all' ? '' : `<span>${counts[k]}</span>`}</button>`).join('');
-  const body = Object.entries(g).filter(([, v]) => v.length).map(([t, v]) => `<div class="gh">${t}</div>${v.map(e => row(e, phone)).join('')}`).join('')
+  const body = Object.entries(g).filter(([, v]) => v.length).map(([t, v]) => `<div class="gh">${t}</div>${v.map(c => chatHtml(c, phone)).join('')}`).join('')
     || `<div class="empty">${S.entries.length ? 'Nothing matches.' : 'Your checks will show up here.'}</div>`;
   return `<button type="button" class="newbtn" data-act="new">${ic('edit', 'sm')}New check</button>
+    <button type="button" class="newbtn wkbtn${S.route.week ? ' on' : ''}" data-act="week">${ic('chart', 'sm')}Deals this week</button>
     <div class="sh"><b>Saved checks</b><span>${S.entries.length} · synced</span></div>
     <label class="hsearch">${ic('search', 'sm')}<input type="search" data-q placeholder="Search saved checks" value="${esc(S.q)}" aria-label="Search saved checks"></label>
     <div class="filters">${filt}</div>
@@ -246,7 +265,7 @@ function drawSide() {
   if (slot) {
     slot.classList.toggle('open', S.side);
     $('.panel', slot).innerHTML = `<div class="ptop">${OWL(26)}<button type="button" class="ib" data-act="side" aria-label="Hide saved checks" title="Hide saved checks">${ic('panel')}</button></div>${listHtml(false)}`;
-    $('.rail', slot).innerHTML = `${S.route.id ? OWL(32) : ''}<button type="button" class="ib" data-act="side" aria-label="Show saved checks" title="Show saved checks">${ic('panel')}</button><button type="button" class="ib" data-act="new" aria-label="New check" title="New check">${ic('edit')}</button>`;
+    $('.rail', slot).innerHTML = `${S.route.id ? OWL(32) : ''}<button type="button" class="ib" data-act="side" aria-label="Show saved checks" title="Show saved checks">${ic('panel')}</button><button type="button" class="ib" data-act="new" aria-label="New check" title="New check">${ic('edit')}</button><button type="button" class="ib${S.route.week ? ' on' : ''}" data-act="week" aria-label="Deals this week" title="Deals this week">${ic('chart')}</button>`;
   }
   if (dr) {
     dr.classList.toggle('open', S.drawer);
@@ -270,6 +289,127 @@ function drawHomeList() {
   const e = S.entries.slice(0, 3);
   box.innerHTML = e.length ? `<div class="hl"><div class="hlh"><span>Saved checks</span><button type="button" class="link" data-act="seeAll">See all ${S.entries.length} →</button></div>
     ${e.map(x => `<button type="button" class="hlr" data-act="openEntry" data-k="${esc(keyOf(x))}"><span class="hn">${esc(x.name)}</span>${x.status === 'working' ? '<span class="soft">Checking…</span>' : levelChip(x.level, true)}<span class="soft">${timeOrDay(x.at)}</span></button>`).join('')}</div>` : '';
+}
+
+// ---------- deals this week ----------
+// Every deal checked since Monday, as dots: higher = their price further under "offer up to", color = the
+// same 4 levels as everywhere, size = how big the deal is. Deals with no price yet sit in their own lane.
+// It starts fresh every Monday; saved checks are never deleted.
+const DAYMS = 864e5;
+const DAYS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun'];
+const LVS = ['excellent', 'good', 'careful', 'skip'];
+const LVWORD = { excellent: 'excellent', good: 'good', careful: 'OK, be careful', skip: 'not worth it' };
+const CATS = ['Computers', 'Phones', 'Home', 'Audio', 'Other'];
+const monday = (d = new Date()) => { const x = new Date(d); x.setHours(0, 0, 0, 0); x.setDate(x.getDate() - (x.getDay() + 6) % 7); return x; };
+const dayLabel = d => d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric' }).replace(',', '');
+// price / offer-up-to, placed on the chart: the 4 bands, best on top. Excellent and Not worth it get more room.
+const Y = [[0.5, 3], [0.85, 31], [1, 50], [1.15, 69], [1.5, 97]];
+function yOf(ratio) {
+  if (ratio <= Y[0][0]) return Y[0][1];
+  for (let i = 1; i < Y.length; i++) if (ratio <= Y[i][0]) { const [a, ya] = Y[i - 1], [b, yb] = Y[i]; return ya + (ratio - a) / (b - a) * (yb - ya); }
+  return Y[Y.length - 1][1];
+}
+function weekDeals() {
+  const start = monday(), end = new Date(start.getTime() + 7 * DAYMS);
+  return S.entries.filter(e => e.hasDeal && e.status === 'done' && new Date(e.at) >= start && new Date(e.at) < end).map(e => {
+    const t = new Date(e.at), day = Math.min(6, Math.floor((t - start) / DAYMS)), frac = (t.getHours() * 60 + t.getMinutes()) / 1440;
+    const priced = e.theirPrice != null && e.offerMax > 0;
+    const ratio = priced ? e.theirPrice / e.offerMax : null;
+    return { e, t, day, frac, priced, ratio, lv: priced ? levelFor(e.theirPrice, e.offerMax) : null, under: priced ? Math.round((1 - ratio) * 100) : null, size: e.offerMax || e.theirPrice || 1 };
+  });
+}
+// higher is better: priced deals by how far under, then deals with no price
+const better = (a, b) => (b.priced - a.priced) || (a.priced ? a.ratio - b.ratio : b.size - a.size);
+function weekShown(all) {
+  const w = S.wk;
+  let list = all.filter(x => (w.show === 'all' || (w.show === 'lot') === x.e.lot) && (w.cat === 'all' || x.e.cat === w.cat) && !w.off.has(x.lv || 'none'));
+  if (w.best) list = DAYS.map((_, i) => list.filter(x => x.day === i).sort(better)[0]).filter(Boolean);
+  return list;
+}
+const dealWhat = x => x.e.lot ? 'pallet' : 'single item';
+const askedLine = x => {
+  const worth = x.e.offerMax ? `worth up to ${money(rr(x.e.offerMax), x.e.approx)} to you` : '';
+  if (!x.priced) return [x.e.priceKind === 'bidding' ? 'Bidding, no price yet' : 'No price given yet', worth].filter(Boolean).join(' · ') + '.';
+  const pct = Math.abs(x.under);
+  return `Asked ${money(x.e.theirPrice)} · ${worth} · ${x.under > 0 ? `${pct}% under` : x.under < 0 ? `${pct}% over` : 'right at it'}.`;
+};
+function dotCard(x, phone) {
+  const when = `${dayLabel(x.t)}, ${x.t.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit' })} · ${dealWhat(x)}`;
+  return `<div data-act="wkKeep" class="wcard${phone ? ' ph' : ''}"${phone ? '' : ` style="${wcardPos(x)}"`}>
+    <div class="wct"><span class="wdot ${x.lv ? LV[x.lv].cls : 'hollow'}"></span>${esc(when)}</div>
+    <b class="wcn">${esc(x.e.name)}</b><p>${esc(askedLine(x))}</p>
+    <div class="wcb">${x.lv ? levelChip(x.lv, true) : noPriceChip(true)}<button type="button" class="link" data-act="openEntry" data-k="${esc(keyOf(x.e))}">Open check →</button></div></div>`;
+}
+const xOf = x => (x.day + 0.18 + x.frac * 0.64) / 7 * 100;
+function wcardPos(x) {
+  const left = xOf(x), top = x.priced ? yOf(x.ratio) : 100;
+  const h = left > 58 ? `right:${(100 - left + 2).toFixed(1)}%` : `left:calc(${left.toFixed(1)}% + 22px)`;
+  return `${h};${top > 60 ? `bottom:${(100 - top).toFixed(1)}%` : `top:${Math.max(0, top - 8).toFixed(1)}%`}`;
+}
+function drawWeek() {
+  const v = $('#view'); if (!v || !S.route.week) return;
+  const all = weekDeals(), list = weekShown(all), phone = PHONE();
+  const start = monday(), end = new Date(start.getTime() + 6 * DAYMS);
+  const today = Math.floor((new Date() - start) / DAYMS);
+  const n = k => all.filter(x => (x.lv || 'none') === k).length;
+  const legend = [...LVS.map(k => n(k) ? `<span><i class="wdot ${LV[k].cls}"></i><b>${n(k)}</b> ${LVWORD[k]}</span>` : ''), n('none') ? `<span><i class="wdot hollow"></i><b>${n('none')}</b> no price</span>` : ''].join('');
+  const w = S.wk;
+  const seg = (act, cur, opts) => `<div class="seg">${opts.map(([k, l, c]) => `<button type="button" class="${cur === k ? 'on' : ''}" data-act="${act}" data-v="${esc(k)}" aria-pressed="${cur === k}">${esc(l)}${c != null ? ` <span>${c}</span>` : ''}</button>`).join('')}</div>`;
+  const cats = CATS.filter(c => all.some(x => x.e.cat === c));
+  const lvBtns = [...LVS, 'none'].map(k => `<button type="button" class="lvt${w.off.has(k) ? ' off' : ''}" data-act="wkLv" data-v="${k}" aria-pressed="${!w.off.has(k)}"><i class="wdot ${k === 'none' ? 'hollow' : LV[k].cls}"></i>${k === 'none' ? 'No price yet' : LV[k].label} <span>${n(k)}</span></button>`).join('');
+  const filters = `<div class="card wfil">
+    <div class="wfr"><span class="wl">Show</span>${seg('wkShow', w.show, [['all', 'All', all.length], ['lot', 'Pallets', all.filter(x => x.e.lot).length], ['one', 'Single items', all.filter(x => !x.e.lot).length]])}
+    ${cats.length > 1 ? `<span class="wl">Kind</span>${seg('wkCat', w.cat, [['all', 'All'], ...cats.map(c => [c, c])])}` : ''}
+    <button type="button" class="tgl${w.best ? ' on' : ''}" data-act="wkBest" aria-pressed="${w.best}"><i></i>Best of each day only</button></div>
+    <div class="wfr"><span class="wl">Level</span>${lvBtns}</div></div>`;
+
+  const maxSize = Math.max(1, ...all.map(x => x.size));
+  const r = x => Math.round((phone ? 5 : 7) + (phone ? 9 : 13) * Math.sqrt(x.size / maxSize));
+  const dot = x => {
+    const sel = w.sel === keyOf(x.e), d = r(x) * 2;
+    return `<button type="button" class="wd ${x.lv ? LV[x.lv].cls : 'hollow'}${sel ? ' sel' : ''}" style="left:${xOf(x).toFixed(2)}%;${x.priced ? `top:${yOf(x.ratio).toFixed(2)}%` : 'top:50%'};width:${d}px;height:${d}px" data-act="wkDot" data-k="${esc(keyOf(x.e))}" aria-label="${esc(`${x.e.name}, ${x.lv ? LV[x.lv].label : 'no price yet'}`)}" title="${esc(x.e.name)}"></button>`;
+  };
+  // bigger dots first, so small ones stay clickable on top
+  const sorted = [...list].sort((a, b) => b.size - a.size);
+  const sel = list.find(x => keyOf(x.e) === w.sel);
+  const cols = DAYS.map((d, i) => `<div class="wcol${i === today ? ' today' : ''}${i > today ? ' later' : ''}"></div>`).join('');
+  const chart = `<div class="card wchart">
+    <div class="wgrid">
+      <div class="wylab"><span class="lv-ex-t" style="top:17%">Excellent</span><span class="lv-good-t" style="top:40.5%">Good</span><span class="lv-care-t" style="top:59.5%">OK, be careful</span><span class="lv-skip-t" style="top:83%">Not worth it</span></div>
+      <div class="wplot" data-act="wkClear">
+        <div class="wband b1"></div><div class="wband b2"></div><div class="wband b3"></div><div class="wband b4"></div>
+        <div class="wcols">${cols}</div><div class="wmid" title="Offer up to"></div>
+        ${sorted.filter(x => x.priced).map(dot).join('')}
+        ${!list.length ? `<div class="wempty">${all.length ? 'Nothing matches these filters.' : 'No deals checked yet this week. Each check you run lands here as a dot.'}</div>` : ''}
+        ${sel && !phone && sel.priced ? dotCard(sel) : ''}
+      </div>
+      <div class="wylab lane"><span style="top:50%">No price yet</span></div>
+      <div class="wlane" data-act="wkClear">${sorted.filter(x => !x.priced).map(dot).join('')}${sel && !phone && !sel.priced ? dotCard(sel) : ''}</div>
+      <div></div>
+      <div class="wx">${DAYS.map((d, i) => { const dd = new Date(start.getTime() + i * DAYMS); return `<span class="${i === today ? 'now' : ''}">${d}<br>${i === today ? 'Today' : dd.getDate()}</span>`; }).join('')}</div>
+    </div>
+    <p class="soft small wnote">Higher dot = better deal: how far their price is under what it’s worth to you (offer up to). Bigger dot = bigger deal. The colors are the same 4 levels as everywhere. Tap a dot.</p></div>`;
+
+  const best = list.filter(x => x.priced).sort(better).slice(0, 3);
+  const bestHtml = `<div class="card wlist"><div class="wlh"><b>Best this week</b><span class="soft"> · with these filters</span></div>
+    ${best.map((x, i) => `<button type="button" class="wbr" data-act="openEntry" data-k="${esc(keyOf(x.e))}"><span class="wn">${i + 1}</span><span class="wbt"><b>${esc(x.e.name)}</b><span class="soft">${esc(dayLabel(x.t))} · ${dealWhat(x)}</span></span><span class="wpct"><i class="wdot ${LV[x.lv].cls}"></i>${x.under >= 0 ? '+' : '−'}${Math.abs(x.under)}%</span></button>`).join('')
+      || '<p class="soft small">No deal with a price yet.</p>'}</div>`;
+  const days = DAYS.map((d, i) => {
+    const xs = list.filter(x => x.day === i);
+    if (!xs.length) return '';
+    const lots = xs.filter(x => x.e.lot).length, ones = xs.length - lots;
+    const what = [lots ? `${lots} pallet${lots === 1 ? '' : 's'}` : '', ones ? `${ones} single item${ones === 1 ? '' : 's'}` : ''].filter(Boolean).join(' and ');
+    const oneChat = xs.length > 1 && xs.every(x => x.e.id === xs[0].e.id);
+    const b = [...xs].sort(better)[0];
+    const bestTxt = b.priced ? `Best: ${b.e.name}, ${LVWORD[b.lv]}${b.under > 0 ? `, ${b.under}% under what it’s worth` : ''}.` : 'No price on any yet.';
+    return `<div class="wdr"><b>${esc(dayLabel(new Date(start.getTime() + i * DAYMS)).replace(/ \w+ /, ' '))}</b><span>${esc(`${what}${i === today ? ' so far' : ''}${oneChat ? ', all in one chat' : ''}. ${bestTxt}`)}</span></div>`;
+  }).join('');
+  const dayHtml = `<div class="card wlist"><div class="wlh"><b>Day by day</b></div>${days || '<p class="soft small">Nothing yet this week.</p>'}</div>`;
+
+  v.innerHTML = `<div class="week">
+    <div class="whead"><div><h1>${ic('chart')}Deals this week</h1><p class="soft">${esc(dayLabel(start))} to ${esc(dayLabel(end))} · ${all.length} check${all.length === 1 ? '' : 's'}. Starts fresh on Monday. Your saved checks stay.</p></div><div class="wleg">${legend}</div></div>
+    ${filters}${chart}${sel && phone ? dotCard(sel, true) : ''}
+    <div class="wlists">${bestHtml}${dayHtml}</div></div>`;
 }
 
 // ---------- a check ----------
@@ -538,10 +678,18 @@ function answerHtml(a, ctx) {
 }
 
 function entryOf(c, k) { return S.entries.find(e => e.id === c.id && e.k === (k || 'm')); }
+// Where a line's deal is in the chat: the first answer (turn null) or a follow-up. A re-priced deal points to its newest verdict.
+function refOf(c, k) {
+  const e = entryOf(c, k);
+  if (e?.ref) return e.ref;
+  const m = String(k || 'm').match(/^(?:t(\d+))?(?:d(\d+))?$/) || [];
+  return { turn: m[1] != null ? +m[1] : null, deal: m[2] != null ? +m[2] : 0 };
+}
+const dealAt = (c, r) => (r.turn == null ? c.answer : c.turns[r.turn]?.brain?.answer)?.deals?.[r.deal ?? 0];
 function headerCard(c) {
   const k = S.route.k || 'm';
   const e = entryOf(c, k) || { name: c.input.text || 'Check', pinned: false, note: '' };
-  const deal = k.startsWith('d') ? c.answer?.deals?.[+k.slice(1)] : c.answer?.deals?.[0];
+  const deal = dealAt(c, refOf(c, k));
   const thumb = e.thumb ? `<img src="/api/files/${esc(e.thumb)}" alt="">` : ic('img');
   return `<div class="card hcard"><div class="htop"><span class="thumb lg">${thumb}</span><div class="ht"><b>${esc(e.name)}</b><span class="soft small">${ic('clock', 'sm')}Checked ${when(c.createdAt)} · Prices from that day. Nothing re-searched.</span></div>
       <button type="button" class="obtn sm${e.pinned ? ' on' : ''}" data-act="pinCur">${ic('pin', 'sm')}${e.pinned ? 'Pinned' : 'Pin'}</button>
@@ -555,8 +703,8 @@ function headerCard(c) {
 function drawConvo(scroll) {
   const box = $('#convo'), c = S.check;
   if (!box || !c) return;
-  const k = S.route.k;
-  const focus = k && k.startsWith('d') && !S.showAll ? +k.slice(1) : null;
+  const k = S.route.k, r = k ? refOf(c, k) : null;
+  const focus = r && r.turn == null && /^d/.test(k) && !S.showAll ? r.deal : null;
   let html = S.fromList && c.status === 'done' ? headerCard(c) : '';
   html += bubble(c.input.text, c.input.files);
   if (c.status === 'working') html += brainRow(working(c.createdAt, c.input.files, c.steps));
@@ -602,8 +750,12 @@ function poll() {
 
 // ---------- routing ----------
 async function route() {
-  const m = location.hash.match(/^#\/c\/(c_[a-z0-9]{12})(?:\/(m|d\d+))?/);
+  const m = location.hash.match(/^#\/c\/(c_[a-z0-9]{12})(?:\/(m|d\d+|t\d+(?:d\d+)?))?/);
   S.menu = null; S.warn = null; S.askRefresh = false; S.drawer = false;
+  if (/^#\/week/.test(location.hash)) {
+    S.route = { id: null, k: null, week: true }; S.check = null;
+    drawFrame(); drawSide(); drawWeek(); window.scrollTo(0, 0); return;
+  }
   if (!m) { S.route = { id: null, k: null }; S.check = null; drawFrame(); drawHome(); drawSide(); return; }
   const changed = S.route.id !== m[1];
   S.route = { id: m[1], k: m[2] || null };
@@ -612,15 +764,18 @@ async function route() {
   if (changed || !S.check || S.check.id !== m[1]) {
     $('#view').innerHTML = '<div class="thread"><div class="work"><span class="spin"></span>Opening…</div></div>';
     try { S.check = await api(`/api/checks/${m[1]}`); } catch (e) { $('#view').innerHTML = `<div class="thread"><div class="errbox">${ic('warn', 'sm')}${esc(e.message)}</div></div>`; return; }
-    if (S.route.k?.startsWith('d')) S.open.add(`da:${S.route.k.slice(1)}`);
   }
+  // the line's deal opens; one found later in the chat is scrolled to
+  const r = S.route.k ? refOf(S.check, S.route.k) : null;
+  if (r) S.open.add(`d${r.turn ?? 'a'}:${r.deal}`);
   drawCheck(); poll();
-  window.scrollTo(0, 0);
+  const turnRow = r?.turn != null ? $$('#convo .brain')[r.turn + 1] : null;
+  if (turnRow) (turnRow.previousElementSibling || turnRow).scrollIntoView({ block: 'start' }); else window.scrollTo(0, 0);
 }
 function drawFrame() {
-  if ($('#slot')) { $('#slot').classList.toggle('open', S.side); return; }
+  if ($('#slot')) { $('#slot').classList.toggle('open', S.side); $('.wkph')?.classList.toggle('on', !!S.route.week); return; }
   $('#app').innerHTML = `<div id="slot" class="slot${S.side ? ' open' : ''}"><aside class="rail"></aside><aside class="panel hside-open"></aside></div>
-    <div class="main"><header class="phead"><button type="button" class="ib" data-act="drawer" aria-label="Saved checks">${ic('menu')}</button>${OWL(26)}<span class="sp"></span><button type="button" class="ib" data-act="new" aria-label="New check">${ic('edit')}</button></header>
+    <div class="main"><header class="phead"><button type="button" class="ib" data-act="drawer" aria-label="Saved checks">${ic('menu')}</button>${OWL(26)}<span class="sp"></span><button type="button" class="ib wkph" data-act="week" aria-label="Deals this week">${ic('chart')}</button><button type="button" class="ib" data-act="new" aria-label="New check">${ic('edit')}</button></header>
     <main id="view"></main></div>
     <div id="drawer" class="drawer"><button type="button" class="dim" data-act="drawer" aria-label="Close saved checks" tabindex="-1"></button><aside class="dpanel"></aside></div>
     <input type="file" id="pick" accept="${ACCEPT}" multiple hidden><input type="file" id="snap" accept="image/*" capture="environment" hidden>`;
@@ -672,11 +827,20 @@ document.addEventListener('click', async ev => {
     case 'side': S.side = !S.side; localStorage.setItem('side', S.side ? 'open' : 'shut'); drawSide(); break;
     case 'drawer': S.drawer = !S.drawer; drawSide(); break;
     case 'seeAll': if (PHONE()) S.drawer = true; else S.side = true; drawSide(); break;
+    case 'week': S.drawer = false; if (!WIDE() && !PHONE()) S.side = false; if (location.hash === '#/week') route(); else location.hash = '#/week'; break;
+    case 'wkShow': S.wk.show = el.dataset.v; S.wk.sel = null; drawWeek(); break;
+    case 'wkCat': S.wk.cat = el.dataset.v; S.wk.sel = null; drawWeek(); break;
+    case 'wkBest': S.wk.best = !S.wk.best; S.wk.sel = null; drawWeek(); break;
+    case 'wkLv': { const k = el.dataset.v; S.wk.off.has(k) ? S.wk.off.delete(k) : S.wk.off.add(k); S.wk.sel = null; drawWeek(); break; }
+    case 'wkDot': S.wk.sel = S.wk.sel === el.dataset.k ? null : el.dataset.k; drawWeek(); if (PHONE() && S.wk.sel) $('.wcard.ph')?.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); break;
+    case 'wkClear': if (S.wk.sel) { S.wk.sel = null; drawWeek(); } break;
+    case 'wkKeep': break;
     case 'new': S.drawer = false; if (location.hash && location.hash !== '#/') location.hash = '#/'; else route(); setTimeout(() => $('.composer textarea')?.focus(), 50); break;
     case 'filter': S.filter = el.dataset.f === S.filter && el.dataset.f !== 'all' ? 'all' : el.dataset.f; drawSide(); break;
     case 'openEntry': {
       const e = findEntry(el.dataset.k); if (!e) break;
-      S.fromList = true; S.drawer = false; S.open.clear();
+      S.fromList = true; S.drawer = false; S.open.clear(); S.wk.sel = null;
+      if (e.isNew) { e.isNew = false; api(`/api/checks/${e.id}/entries/${e.k}`, { method: 'PATCH', body: { seen: true } }).catch(() => {}); }
       if (!WIDE() && !PHONE()) S.side = false;
       const h = `#/c/${e.id}${e.k === 'm' ? '' : '/' + e.k}`;
       if (location.hash === h) route(); else location.hash = h;

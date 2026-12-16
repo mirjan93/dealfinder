@@ -4,6 +4,7 @@ import { fetchSource } from './lib/sources.js';
 import { aiReady, quickCheck, followUp, fillTotals, pickConfig, MODEL } from './lib/brain.js';
 import { deepItem, applyDeep, SEARCHES_PER_ITEM } from './lib/deep.js';
 import { storeUploads, aiParts } from './lib/files.js';
+import { entries, KEY } from './lib/lines.js';
 import { getCheck, saveCheck, allChecks, newId, filePath, TYPES, markInterrupted, accounts } from './lib/store.js';
 import { authOn, checkLogin, sessionCookie, clearCookie, userOf, tooManyTries, failedTry, clearTries } from './lib/auth.js';
 
@@ -75,25 +76,7 @@ function friendly(e) {
   return m.slice(0, 300) || 'Something went wrong. Try again.';
 }
 
-// What the side menu lists: one row per deal, so a batch of 11 screenshots gives 11 rows
-const firstWords = t => String(t || '').replace(/\s+/g, ' ').trim().slice(0, 60);
-function entries(c) {
-  const deals = c.status === 'done' ? (c.answer?.deals || []) : [];
-  const files = c.input?.files || [];
-  const imgOf = nums => { for (const n of nums || []) { const f = files[n - 1]; if (f?.kind === 'image' && f.id) return f.id; } return null; };
-  const firstImg = files.find(f => f.kind === 'image' && f.id)?.id || null;
-  const meta = k => c.entries?.[k] || {};
-  const row = (k, d, extra) => ({
-    id: c.id, k, at: c.createdAt, status: c.status, name: meta(k).title || extra.name, pinned: !!meta(k).pinned, note: meta(k).note || '', hidden: !!meta(k).hidden,
-    level: d?.level || null, offer: d?.offerUpTo ?? null, offerRange: d?.range ? [d.range.offerLo, d.range.offerHi] : null, approx: !(d?.items || []).every(i => i.deep), thumb: imgOf(d?.files) || extra.thumb || null, ...extra.more
-  });
-  if (deals.length <= 1) {
-    const d = deals[0];
-    const name = d?.name || firstWords(c.input?.text) || (files.length ? `${files.length} file${files.length > 1 ? 's' : ''}` : 'Check');
-    return [row('m', d, { name, thumb: firstImg, more: { of: deals.length } })];
-  }
-  return deals.map((d, i) => row('d' + i, d, { name: d.name, thumb: null, more: { deal: i, of: deals.length, letter: d.letter } }));
-}
+// What the side menu lists: one line per deal, from the whole chat (lib/lines.js)
 
 app.get('/api/status', async (req, res) => {
   res.json({
@@ -178,13 +161,14 @@ app.post('/api/checks/:id/refresh', (req, res) => {
 // Rename, pin, note, delete (hidden, so Undo can bring it back) for one row of the side menu
 app.patch('/api/checks/:id/entries/:k', (req, res) => {
   const c = getCheck(user(req), req.params.id);
-  if (!c || !/^(m|d\d{1,2})$/.test(req.params.k)) return fail(res, 404, 'This check no longer exists.');
+  if (!c || !KEY.test(req.params.k)) return fail(res, 404, 'This check no longer exists.');
   const e = (c.entries ||= {})[req.params.k] ||= {};
   const b = req.body || {};
   if ('title' in b) e.title = String(b.title || '').trim().slice(0, 120);
   if ('pinned' in b) e.pinned = !!b.pinned;
   if ('note' in b) e.note = String(b.note || '').slice(0, 2000);
   if ('hidden' in b) e.hidden = !!b.hidden;
+  if ('seen' in b) e.seen = !!b.seen;
   saveCheck(user(req), c);
   res.json(c);
 });
