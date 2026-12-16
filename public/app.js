@@ -55,6 +55,7 @@ const confBadge = (c, short) => `<span class="conf c-${c}"><span class="bars" ar
 const soldIn = it => (it.sources || []).filter(x => x.kind === 'sold' && x.used !== false).length;
 function confWhy(d) {
   const c = dealConf(d), rows = d.items.filter(r => !r.skip);
+  if (!rows.length) return 'Every item is marked Skip, so there was nothing to price.';
   if (c === 'high') return 'Deep checked: 10 or more real sales of each item in the last 90 days.';
   if (c === 'low') return 'It leans on asking prices or other models. Treat it as a rough guess, or run a deep check.';
   const top = [...rows].sort((a, b) => valueOf(b) - valueOf(a))[0];
@@ -344,7 +345,8 @@ function sourcesBox(list, searched, key) {
 function deepView(it, key) {
   const d = it.deep;
   const site = S.srcSite[key] || '';
-  const sites = d.sites.map(s => `<button type="button" class="site${s.n ? '' : ' none'}${s.error ? ' err' : ''}${site === s.label ? ' on' : ''}" data-act="site" data-key="${esc(key)}" data-site="${esc(s.label)}" title="${esc(s.error || `${s.n} listings, ${s.sold} sold`)}">${esc(s.label)}<span>${s.error ? 'error' : `${s.n}${s.sold ? ` · ${s.sold} sold` : ''}`}</span></button>`).join('');
+  const sites = d.sites.map(s => `<button type="button" class="site${s.n ? '' : ' none'}${s.error ? ' err' : ''}${site === s.label ? ' on' : ''}" data-act="site" data-key="${esc(key)}" data-site="${esc(s.label)}" title="${esc(s.error || `${s.found != null ? `${s.found} found, ` : ''}${s.n} match, ${s.sold} sold`)}">${esc(s.label)}<span>${s.error && !s.n ? 'error' : `${s.n}${s.sold ? ` · ${s.sold} sold` : ''}`}</span></button>`).join('');
+  const errs = d.sites.filter(s => s.error);
   let rows = d.listings.filter(x => x.match);
   if (site) rows = rows.filter(x => x.via === site);
   const all = S.all.has(key) || site;
@@ -352,12 +354,14 @@ function deepView(it, key) {
   if (!all) { const seen = new Set(); shown = rows.filter(x => (seen.has(x.via) ? false : seen.add(x.via))); }
   const more = rows.length - shown.length;
   const L = x => `<div class="lst">${x.thumb ? `<img src="${safeUrl(x.thumb)}" alt="" loading="lazy" referrerpolicy="no-referrer">` : `<span class="lph">${ic('img', 'sm')}</span>`}
-    <span class="ltext"><span class="ltitle">${esc(x.title)}</span><span class="lsub">${esc(x.site)} · ${x.kind === 'sold' ? '<b class="sold">Sold</b>' : x.kind === 'auction' ? 'Auction' : 'For sale'}${x.date ? ` · ${esc(x.date)}` : ''}${x.grade && x.grade !== '?' ? ` · grade ${esc(x.grade)}` : ''}${x.eur ? ` · €${x.eur}` : ''}</span></span>
+    <span class="ltext"><span class="ltitle">${esc(x.title)}</span><span class="lsub">${esc(x.site)} · ${x.kind === 'sold' ? '<b class="sold">Sold</b>' : x.kind === 'auction' ? 'Auction' : 'For sale'}${x.date ? ` · ${esc(x.date)}` : ''}${x.grade && x.grade !== '?' ? ` · grade ${esc(x.grade)}` : ''}${x.eur ? ` · €${x.eur}` : ''}${x.counted === false ? ' · new, not used for the price' : ''}</span></span>
     <span class="lprice">${money(x.price)}</span>${x.link ? `<a class="lnk" href="${safeUrl(x.link)}" target="_blank" rel="noopener noreferrer" aria-label="Open listing">link</a>` : '<span></span>'}</div>`;
   return `<div class="how"><div class="hh">${ic('gauge', 'sm')}How it was priced</div>
-      <p>${d.soldN ? `Middle of <b>${d.soldN} sold</b> in the last 90 days: <b>${money(d.sellsFor)}</b>.` : `No sales found; based on ${d.askingN} asking prices: <b>${money(d.sellsFor)}</b>.`} ${d.low && d.high ? `Usually ${money(d.low)} to ${money(d.high)}.` : ''} Fast sale (under 2 weeks): ${money(d.fastSale)}. Offer up to <b>${money(it.offerUpTo)}</b>${it.qty > 1 ? ' each' : ''}.${d.demo ? ' <span class="tag">Sample listings: set SERPAPI_KEY for real ones</span>' : ''}</p></div>
+      <p>${d.soldN ? `Middle of <b>${d.soldN} sold</b> in the last 90 days: <b>${money(d.sellsFor)}</b>.` : `No sold listings found on these sites, so it’s based on ${d.askingN} asking price${d.askingN === 1 ? '' : 's'}: <b>${money(d.sellsFor)}</b>.`} ${d.low && d.high ? `Usually ${money(d.low)} to ${money(d.high)}.` : ''} Fast sale (under 2 weeks): ${money(d.fastSale)}. Offer up to <b>${money(it.offerUpTo)}</b>${it.qty > 1 ? ' each' : ''}.${d.demo ? ' <span class="tag">Sample listings: set SERPAPI_KEY for real ones</span>' : ''}</p></div>
     <div class="hh">${ic('globe', 'sm')}Where it was found <span class="soft">· ${d.matched} of ${d.total} listings match · ${d.searches} searches</span></div>
     <div class="sites">${sites}</div>
+    ${errs.length ? `<p class="soft small">${errs.map(s => `<b>${esc(s.label)}</b> didn’t answer: ${esc(s.error)}`).join('<br>')}</p>` : ''}
+    ${d.unjudged || d.newOut ? `<p class="soft small">${[d.newOut ? `${d.newOut} new or retail listing${d.newOut === 1 ? '' : 's'} shown but not used for the price` : '', d.unjudged ? `${d.unjudged} listing${d.unjudged === 1 ? '' : 's'} the AI couldn’t check were left out` : ''].filter(Boolean).join(' · ')}.</p>` : ''}
     <div class="lsts">${shown.map(L).join('') || '<div class="soft small">No matching listings here.</div>'}</div>
     ${!site && !S.all.has(key) && more > 0 ? `<div><button type="button" class="link" data-act="allL" data-key="${esc(key)}">See all ${rows.length} listings</button> <span class="soft small">· showing one per site</span></div>` : ''}
     ${site ? `<button type="button" class="link" data-act="site" data-key="${esc(key)}" data-site="${esc(site)}">Show every site</button>` : ''}`;
@@ -409,6 +413,7 @@ function deepFoot(d, di, ctx) {
   const per = S.status?.searchesPerItem || 9;
   const wkey = `${ctx.turn ?? 'a'}:${di}`;
   const single = d.items.length === 1 && d.items[0].qty === 1;
+  if (!rows.length) return `<div class="qbox">${ic('xc')}<div><b>Nothing to deep check.</b> Every item here is marked Skip, so no deep check ran.</div></div>`;
   if (!todo) {
     const sold = rows.reduce((a, x) => a + (x.deep?.soldN || 0), 0);
     return `<div class="qbox deepd">${ic('lens')}<div><b>Deep checked.</b> Prices come from real listings on every site, with ${sold} sold in the last 90 days.${single ? '' : ' Open an item to see its listings.'}</div></div>`;

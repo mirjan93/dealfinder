@@ -18,9 +18,20 @@ test('non-https links are dropped', () => {
   assert.equal(SOURCES.google.parse({ shopping_results: [{ title: 'a', extracted_price: 1, product_link: 'javascript:alert(1)' }] })[0].link, '');
 });
 test('summary prefers sold prices and skips mismatches', () => {
+  // "2 sold" on a live listing is not a sale we can price from
   const s = summarize([{ price: 240, kind: 'sold' }, { price: 260, kind: 'asking', soldCount: 2 }, { price: 100, kind: 'sold', match: false }, { price: 300, kind: 'asking' }]);
-  assert.equal(s.medianSold, 250); assert.equal(s.reference, 250); assert.equal(s.lowestAsking, 260);
+  assert.equal(s.medianSold, 240); assert.equal(s.soldCount, 1); assert.equal(s.lowestAsking, 260);
 });
 test('deal levels', () => {
   assert.equal(level(170, 240), 0); assert.equal(level(240, 240), 2); assert.equal(level(400, 240), 4); assert.equal(median([3, 1, 2]), 2);
+});
+test('a site with no results is empty, not an error; real errors still throw', async () => {
+  const { fetchSource } = await import('../lib/sources.js');
+  const real = globalThis.fetch;
+  try {
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ error: "Walmart hasn't returned any results for this query." }) });
+    assert.deepEqual(await fetchSource('walmart', 'x', { serpKey: 'k', market: 'us' }), []);
+    globalThis.fetch = async () => ({ ok: true, json: async () => ({ error: 'Invalid API key.' }) });
+    await assert.rejects(fetchSource('walmart', 'x', { serpKey: 'k', market: 'us' }), /Invalid API key/);
+  } finally { globalThis.fetch = real; }
 });
