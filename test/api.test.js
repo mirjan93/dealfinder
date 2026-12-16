@@ -108,3 +108,17 @@ test('a pallet that is up for bidding has no rating yet', async () => {
   assert.equal(d.priceKind, 'bidding');
   assert.equal(d.level, null);
 });
+
+test('a new deal later in the same chat becomes its own line, and NEW goes away once seen', async () => {
+  const { body: c } = await call('/api/checks', 'POST', { text: 'ThinkPad X1 Carbon for $350' });
+  await until(c.id, b => b.status === 'done');
+  await call(`/api/checks/${c.id}/ask`, 'POST', { text: 'And this pallet?', files: [] });
+  await until(c.id, b => b.turns[0]?.brain.status === 'done');
+  let rows = (await call('/api/checks')).body.entries.filter(e => e.id === c.id);
+  assert.deepEqual(rows.map(e => e.k), ['m', 't0']);
+  assert.equal(rows[1].isNew, true);
+  assert.equal((await call(`/api/checks/${c.id}/entries/t0`, 'PATCH', { seen: true })).status, 200);
+  rows = (await call('/api/checks')).body.entries.filter(e => e.id === c.id);
+  assert.equal(rows[1].isNew, false);
+  assert.equal((await call(`/api/checks/${c.id}/entries/x9`, 'PATCH', { seen: true })).status, 404);
+});
