@@ -83,3 +83,28 @@ test('empty sends and unknown checks get plain errors', async () => {
   assert.equal((await call('/api/checks/c_000000000000')).status, 404);
   assert.equal((await call('/api/files/../../etc/passwd')).status, 404);
 });
+
+test('a pallet: picking the specs re-prices it from the table, with no new search', async () => {
+  const { body: c } = await call('/api/checks', 'POST', { text: 'Pallet from Peabody, they want $21,000' });
+  const done = await until(c.id, b => b.status === 'done');
+  const d = done.answer.deals[0];
+  assert.equal(d.items.length, 5);
+  assert.equal(d.priceKind, 'price');
+  assert.equal(d.level, 'skip'); // $21,000 is 17% over the most it's worth
+  assert.ok(d.range);
+  const r = await call(`/api/checks/${c.id}/pick`, 'POST', { deal: 0, item: 1, config: 3 });
+  assert.equal(r.status, 200);
+  const p = r.body.answer.deals[0];
+  assert.equal(p.items[1].picked, 3);
+  assert.equal(p.range, null);
+  assert.equal(p.offerUpTo, 13050 + 30 * 120 + 420 + 400 + 400);
+  assert.equal(r.body.turns.length, 0); // nothing was asked, nothing searched
+  assert.equal((await call(`/api/checks/${c.id}/pick`, 'POST', { deal: 0, item: 0, config: 0 })).status, 404);
+});
+
+test('a pallet that is up for bidding has no rating yet', async () => {
+  const { body: c } = await call('/api/checks', 'POST', { text: 'Pallet auction, bidding open' });
+  const d = (await until(c.id, b => b.status === 'done')).answer.deals[0];
+  assert.equal(d.priceKind, 'bidding');
+  assert.equal(d.level, null);
+});

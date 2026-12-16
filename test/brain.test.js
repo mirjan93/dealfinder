@@ -10,7 +10,8 @@ const deal = over => ({ name: 'Pallet', level: 'excellent', theirPrice: 1000, it
 test('answers are cleaned up: letters, limits and at least one item row', () => {
   const a = normalize({ reply: 'x', deals: [deal(), { name: 'ThinkPad', level: 'nonsense', items: [] }], followups: ['a', 'b', 'c', 'd'] }, null);
   assert.deepEqual(a.deals.map(d => d.letter), ['A', 'B']);
-  assert.equal(a.deals[1].level, 'careful');
+  assert.equal(a.deals[1].level, null); // no price, no rating
+  assert.equal(a.deals[1].priceKind, 'not_disclosed');
   assert.equal(a.deals[1].items.length, 1);
   assert.equal(a.followups.length, 3);
 });
@@ -21,9 +22,9 @@ test('pallet totals add up the item rows and skip skipped ones', () => {
   assert.equal(d.offerUpTo, 800);
 });
 
-test('a price far above "offer up to" is never called a good deal', () => {
-  const d = fillTotals({ theirPrice: 1000, offerUpTo: 800, level: 'excellent', items: [] });
-  assert.equal(d.level, 'careful');
+test('the rating is one fixed rule: their price against "offer up to"', () => {
+  const at = p => fillTotals({ theirPrice: p, offerUpTo: 800, level: 'excellent', items: [] }).level;
+  assert.deepEqual([at(680), at(800), at(920), at(1000)], ['excellent', 'good', 'careful', 'skip']);
 });
 
 test('after a deep check the level follows the new numbers', () => {
@@ -71,7 +72,7 @@ test('missing specs on 10 units: the range is for all of them, and a price far a
   deal.items[0].qty = 10;
   const [d] = normalize({ deals: [deal] }, null).deals;
   assert.equal(d.range.offerHi, 5700);
-  assert.equal(d.level, 'careful');
+  assert.equal(d.level, 'skip');
 });
 
 test('known specs: configs are ignored and the item keeps its one price', () => {
@@ -99,7 +100,7 @@ test('sources: forums never count, old "retail" reads as store, and every kind i
   assert.equal(d.sources[2].why, 'For parts');
 });
 
-test('steps: reading, thinking, each search, then the verdict', async () => {
+test('steps: only the key ones, with the searches added up', async () => {
   const { stepsOf } = await import('../lib/brain.js');
   const live = stepsOf([
     { type: 'reasoning', summary: [], _done: true },
@@ -107,7 +108,42 @@ test('steps: reading, thinking, each search, then the verdict', async () => {
     { type: 'web_search_call', status: 'completed', action: { type: 'open_page', url: 'https://www.swappa.com/listing/1' } },
     { type: 'web_search_call', status: 'in_progress', action: { type: 'search' } }
   ]);
-  assert.deepEqual(live.map(s => [s.text, s.done]), [['Reading your message', true], ['Identifying the item', true], ['Searched “x1 carbon sold”', true], ['Read Swappa', true], ['Searching the web', false]]);
+  assert.deepEqual(live.map(s => [s.text, s.done]), [['Reading your message', true], ['Identifying the items', true], ['Searching for real sales · 2 searches so far', false]]);
+  const end = stepsOf([{ type: 'web_search_call', status: 'completed', action: { type: 'search' } }, { type: 'reasoning', _done: true }, { type: 'message', status: 'completed' }], { finished: true });
+  assert.deepEqual(end.map(s => s.text), ['Reading your message', 'Identifying the items', 'Searched for real sales · 1 search', 'Comparing sold, store and asking prices', 'Wrote the verdict']);
+});
+
+test('confidence: High only after a deep check with 10+ sales; the deal follows where the money is', async () => {
+  const { itemConfidence, dealConfidence } = await import('../lib/brain.js');
+  assert.equal(itemConfidence({ confidence: 'high' }), 'medium');
+  assert.equal(itemConfidence({ confidence: 'high', deep: { soldN: 12 } }), 'high');
+  assert.equal(itemConfidence({ confidence: 'high', deep: { soldN: 1 } }), 'low');
+  const d = { items: [{ qty: 90, offerUpTo: 145, confidence: 'medium' }, { qty: 20, offerUpTo: 20, confidence: 'low' }] };
+  assert.equal(dealConfidence(d), 'medium');
+});
+
+test('price asked: a number, bidding or not disclosed', async () => {
+  const { priceKindOf } = await import('../lib/brain.js');
+  assert.equal(priceKindOf({ theirPrice: 500 }), 'price');
+  assert.equal(priceKindOf({ theirPrice: null, theirPriceNote: 'Taking offers' }), 'bidding');
+  assert.equal(priceKindOf({ theirPrice: null, priceKind: 'bidding' }), 'bidding');
+  assert.equal(priceKindOf({ theirPrice: null, theirPriceNote: 'Ask them' }), 'not_disclosed');
+});
+
+test('picking a configuration re-prices the item and the deal, with no search', async () => {
+  const { pickConfig } = await import('../lib/brain.js');
+  const [d] = normalize({ deals: [x1({ theirPrice: 400 })] }, null).deals;
+  pickConfig(d, 0, 1);
+  const it = d.items[0];
+  assert.equal(it.picked, 1);
+  assert.equal(it.offerUpTo, 570);
+  assert.equal(it.range, null);
+  assert.equal(d.range, null);
+  assert.equal(d.offerUpTo, 570);
+  assert.equal(d.level, 'excellent');
+  assert.match(d.title, /Worth it at \$400/);
+  assert.match(it.search, /i7 · 32GB · 1TB/);
+  assert.equal(pickConfig(d, 0, 9), null);
 });
 
 test('a missing-specs sample answer shows the configurations', async () => {
@@ -115,4 +151,12 @@ test('a missing-specs sample answer shows the configurations', async () => {
   assert.equal(a.deals[0].items[0].configs.length, 6);
   assert.equal(a.deals[0].offerUpTo, null);
   assert.ok(a.steps.length > 3);
+});
+
+test('a pallet with one item of unknown specs still adds up the known items into its range', () => {
+  const [d] = normalize({ deals: [{ name: 'Mixed', theirPrice: 2000, items: [
+    { qty: 10, name: 'T14', sellsFor: 200, offerUpTo: 140 },
+    { ...x1().items[0], qty: 2 }] }] }, null).deals;
+  assert.deepEqual(d.range, { sellsLo: 2000 + 920, sellsHi: 2000 + 1500, offerLo: 1400 + 660, offerHi: 1400 + 1140 });
+  assert.equal(d.level, 'excellent'); // 2000 is 79% of 2540
 });

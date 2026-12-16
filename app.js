@@ -1,7 +1,7 @@
 import express from 'express';
 import fs from 'node:fs';
 import { fetchSource } from './lib/sources.js';
-import { aiReady, quickCheck, followUp, fillTotals, MODEL } from './lib/brain.js';
+import { aiReady, quickCheck, followUp, fillTotals, pickConfig, MODEL } from './lib/brain.js';
 import { deepItem, applyDeep, SEARCHES_PER_ITEM } from './lib/deep.js';
 import { storeUploads, aiParts } from './lib/files.js';
 import { getCheck, saveCheck, allChecks, newId, filePath, TYPES, markInterrupted, accounts } from './lib/store.js';
@@ -221,6 +221,18 @@ app.post('/api/checks/:id/ask', (req, res) => {
   saveCheck(user(req), c);
   runFollow(user(req), c, t);
   res.status(201).json(c);
+});
+
+// Picking a configuration re-prices from the table that's already there: no web search, no cost
+app.post('/api/checks/:id/pick', (req, res) => {
+  const who = user(req);
+  const c = getCheck(who, req.params.id);
+  if (!c) return fail(res, 404, 'This check no longer exists.');
+  const turn = req.body.turn == null ? null : c.turns[int(req.body.turn, -1)];
+  const deal = (turn ? turn.brain.answer?.deals : c.answer?.deals)?.[int(req.body.deal, -1)];
+  if (!deal || !pickConfig(deal, int(req.body.item, -1), int(req.body.config, -1))) return fail(res, 404, 'That configuration is not in this check.');
+  saveCheck(who, c);
+  res.json(c);
 });
 
 // Deep check of one item. The screen calls it once per item, so it can show progress and stop.
