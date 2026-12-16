@@ -56,3 +56,51 @@ test('a deep check of an item with unknown specs keeps the margin of its configu
   applyDeep(it, { sellsFor: 600, fastSale: 540, confidence: 'medium' });
   assert.equal(it.offerUpTo, 450);
 });
+
+test('a live eBay listing with "12 sold" is not counted as a sale; site chips count only matches', async () => {
+  const serp = async (source, q, opt) => {
+    if (source === 'ebay' && opt.market === 'us') return [
+      { title: 'OptiPlex 7090 i5 (refurbisher)', price: 150, kind: 'asking', soldCount: 12, condition: 'Used' },
+      { title: 'OptiPlex 7090 i5', price: 120, kind: 'sold', condition: 'Used' },
+      { title: 'OptiPlex 7090 for parts', price: 30, kind: 'sold', condition: 'For parts' }];
+    return [];
+  };
+  const d = await deepItem(item, { serpKey: 'k', serp });
+  assert.equal(d.soldN, 1);
+  assert.equal(d.listings.find(x => /refurbisher/.test(x.title)).kind, 'asking');
+  const ebay = d.sites.find(s => s.label === 'eBay');
+  assert.equal(ebay.found, 3);
+  assert.equal(ebay.n, 2);
+  assert.equal(ebay.sold, 1); // the "for parts" sale doesn't match, so the chip agrees with the header
+});
+
+test('new and retail listings are shown but left out of a used price and range', async () => {
+  const serp = async (source, q, opt) => {
+    if (source === 'ebay' && opt.market === 'us') return [110, 120, 130].map(p => ({ title: 'OptiPlex 7090 i5', price: p, kind: 'sold', condition: 'Pre-Owned' }));
+    if (source === 'google' && opt.market === 'us') return [{ title: 'OptiPlex 7090 i5', price: 2000, kind: 'asking', condition: 'New' }];
+    return [];
+  };
+  const d = await deepItem({ ...item, grade: 'A' }, { serpKey: 'k', serp });
+  assert.equal(d.high, 130);
+  assert.equal(d.newOut, 1);
+  assert.equal(d.listings.find(x => x.price === 2000).counted, false);
+});
+
+test('every listing is judged in batches; a batch the AI never answered is left out', async () => {
+  const { judgeAll } = await import('../lib/deep.js');
+  const listings = Array.from({ length: 200 }, (_, i) => ({ title: 't' + i, price: 100, match: true, grade: '?' }));
+  const seen = [];
+  const judge = async (it, part, from) => {
+    seen.push([from, part.length]);
+    if (from === 80) throw new Error('timeout');
+    return part.map((_, k) => ({ i: from + k, match: (from + k) % 2 === 0, grade: 'B' }));
+  };
+  const ok = await judgeAll(item, listings, judge);
+  assert.deepEqual(seen.sort((a, b) => a[0] - b[0]), [[0, 80], [80, 80], [160, 40]]);
+  assert.equal(ok, 2);
+  assert.equal(listings[199].grade, 'B'); // past the first 80, still judged
+  assert.equal(listings[90].match, false);
+  assert.equal(listings[90].unjudged, true);
+  assert.equal(listings[2].match, true);
+  assert.equal(listings[3].match, false);
+});
